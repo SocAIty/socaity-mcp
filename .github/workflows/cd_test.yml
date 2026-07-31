@@ -15,7 +15,7 @@ env:
   REGISTRY_NAME: "socaity-test"
   IMAGE_NAME: "test-socaity-mcp"
   NAMESPACE_NAME: "test-socaity-mcp"
-  SOCAITY_BACKEND_URL: ${{ secrets.SOCAITY_BACKEND_URL }}
+  SOCAITY_BACKEND_URL: https://testsocaitybackend6cabe2ac-test-socaity-backend.functions.fnc.fr-par.scw.cloud
 jobs:
   build-and-push:
     name: "🐳 Build & Push"
