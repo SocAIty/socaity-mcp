@@ -16,11 +16,18 @@ from typing import Callable, Optional
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
+from fastmcp.server.auth.providers.supabase import SupabaseProvider
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from socaity_mcp import playbook
-from socaity_mcp.auth import SocaityApiKeyVerifier, anonymous_session, optional_session, required_session
+from socaity_mcp.auth import (
+    ChainedTokenVerifier,
+    SocaityApiKeyVerifier,
+    anonymous_session,
+    optional_session,
+    required_session,
+)
 from socaity_mcp.settings import settings
 from socaity_mcp.tools import catalog, files, jobs, projects, run
 
@@ -61,9 +68,32 @@ def public_server() -> FastMCP:
     return _build("socaity-public", anonymous_session)
 
 
+def _private_auth() -> AuthProvider:
+    """Auth provider of the private mount.
+
+    With a Supabase project configured, the mount serves the OAuth discovery
+    metadata (protected resource + authorization server forwarding), which is what
+    lets Claude Code and Cursor open a browser login on the first 401. Bearer API
+    keys keep working through the chained verifier. Without Supabase config the
+    mount stays API-key only.
+    """
+    if not settings.oauth_enabled:
+        return SocaityApiKeyVerifier()
+    provider = SupabaseProvider(
+        project_url=settings.supabase_project_url,
+        base_url=settings.public_base_url,
+        algorithm=settings.supabase_jwt_algorithm,
+        resource_name="socaity MCP",
+    )
+    # Replace the provider's plain JWT verifier with the chain that also accepts
+    # sk_/tk_ keys and swaps verified JWTs for a platform agent key.
+    provider.token_verifier = ChainedTokenVerifier(provider.token_verifier)
+    return provider
+
+
 def private_server() -> FastMCP:
-    """Full tool set behind a verified socaity API key."""
-    return _build("socaity", required_session, required_session, auth=SocaityApiKeyVerifier())
+    """Full tool set behind a verified socaity credential (API key or OAuth)."""
+    return _build("socaity", required_session, required_session, auth=_private_auth())
 
 
 def http_app() -> Starlette:

@@ -31,7 +31,9 @@ Three binding modes exist because tools differ in what they need:
 - `optional_session` uses the credential when present (catalog over stdio).
 - `anonymous_session` binds an empty credential so the public HTTP mount can never inherit the host's own key.
 
-`SocaityApiKeyVerifier` resolves keys through `GET /v1/profile/whoami`, which accepts both API keys and Supabase tokens. Verified keys are cached for `SOCAITY_MCP_TOKEN_CACHE_TTL_S`, because an agent session fires many calls and each would otherwise cost a roundtrip. OAuth is not wired yet; the verifier is the seam where it will plug in as a second `TokenVerifier` behind `MultiAuth`.
+`SocaityApiKeyVerifier` resolves keys through `GET /v1/profile/whoami`, which accepts both API keys and Supabase tokens. Verified keys are cached for `SOCAITY_MCP_TOKEN_CACHE_TTL_S`, because an agent session fires many calls and each would otherwise cost a roundtrip.
+
+OAuth rides on Supabase as the authorization server. When `SUPABASE_PROJECT_URL` and `SOCAITY_MCP_BASE_URL` are set, the private mount runs a `SupabaseProvider` whose verifier is replaced by `ChainedTokenVerifier`: `sk_`/`tk_` bearers go through the API key path, everything else is validated against the project JWKS. A verified JWT is then exchanged for a `tk_` agent key via `POST /v1/cli-auth/exchange` (cached per subject for `SOCAITY_MCP_AGENT_KEY_TTL_S`) and stored in the token claims, so `caller_api_key()` always hands sessions a platform key and the JWT never reaches the inference path. The browser side is the Supabase OAuth server with dynamic client registration plus the frontend consent page at `/login/oauth-consent`.
 
 ## Server shapes
 

@@ -5,6 +5,11 @@ bearer token FastMCP already verified; over stdio it is the local key from
 ``SOCAITY_API_KEY`` or ``socaity login``. The credential is bound to a
 ``socaity.Session`` for the duration of the call, so two concurrent callers can
 never share a backend client or a provider stack.
+
+Two bearer shapes are accepted. Platform API keys (``sk_``/``tk_``) are verified
+against the backend. Supabase OAuth access tokens are verified against the project
+JWKS and then exchanged for a ``tk_`` agent key through ``/v1/cli-auth/exchange``,
+because the inference path only accepts platform keys.
 """
 from __future__ import annotations
 
@@ -77,11 +82,66 @@ class SocaityApiKeyVerifier(TokenVerifier):
         return identity if identity.get("user_id") else None
 
 
+class ChainedTokenVerifier(TokenVerifier):
+    """Accept platform API keys and Supabase OAuth tokens on one mount.
+
+    API keys go through :class:`SocaityApiKeyVerifier`. Anything else is treated
+    as a Supabase JWT: verified against the project JWKS and exchanged for a
+    ``tk_`` agent key, which lands in ``claims["api_key"]`` so tool sessions run
+    on a platform credential rather than the JWT itself.
+    """
+
+    def __init__(self, jwt_verifier: TokenVerifier):
+        super().__init__()
+        self._api_keys = SocaityApiKeyVerifier()
+        self._jwt = jwt_verifier
+        # user_id -> (valid_until_monotonic, tk_ key); minting is a backend write,
+        # so one key is reused per subject for agent_key_cache_ttl_s.
+        self._agent_keys: Dict[str, Tuple[float, str]] = {}
+
+    async def verify_token(self, token: str) -> Optional[AccessToken]:
+        if token.startswith(API_KEY_PREFIXES):
+            return await self._api_keys.verify_token(token)
+
+        access = await self._jwt.verify_token(token)
+        if access is None:
+            return None
+        api_key = await self._agent_key(token, access.subject or access.client_id)
+        if api_key is None:
+            return None
+        access.claims = {**(access.claims or {}), "api_key": api_key}
+        return access
+
+    async def _agent_key(self, jwt: str, subject: str) -> Optional[str]:
+        cached = self._agent_keys.get(subject)
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.post(
+                f"{settings.backend_url.rstrip('/')}/v1/cli-auth/exchange",
+                headers={"Authorization": f"Bearer {jwt}"},
+            )
+        if response.status_code != 200:
+            return None
+        api_key = response.json().get("api_key")
+        if not api_key:
+            return None
+        self._agent_keys[subject] = (time.monotonic() + settings.agent_key_cache_ttl_s, api_key)
+        return api_key
+
+
 def caller_api_key() -> Optional[str]:
-    """API key of the current caller, or the local one when the transport has no auth."""
+    """Platform API key of the current caller.
+
+    OAuth callers carry their exchanged ``tk_`` key in the token claims; API key
+    callers are their own credential. Without transport auth (stdio) the local
+    key applies.
+    """
     token = get_access_token()
     if token is not None:
-        return token.token
+        exchanged = (token.claims or {}).get("api_key")
+        return exchanged or token.token
     return settings.local_api_key
 
 
