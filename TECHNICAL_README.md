@@ -60,4 +60,25 @@ Scaleway serverless containers, same pattern as `socaity_backend`:
 | `test` | `cd_test.yml` | `socaity-test` | `test-socaity-mcp` |
 | `main` | `cd_prod.yml` | `socaity-prod` | `prod-socaity-mcp` |
 
-The HTTP server listens on port **8080** (`/mcp`, `/public/mcp`). Prod sets `SOCAITY_BACKEND_URL=https://webapi.socaity.ai` at deploy time. Test reads `SOCAITY_TEST_BACKEND_URL` from GitHub secrets (URL of the test backend container).
+The HTTP server listens on port **8080** (`/mcp`, `/public/mcp`). Prod sets `SOCAITY_BACKEND_URL=https://webapi.socaity.ai` at deploy time. Test reads `SOCAITY_TEST_BACKEND_URL` from GitHub secrets (URL of the test web backend container).
+
+### Platform vs inference routing
+
+Two backends exist in the stack. socaity-mcp only needs an env var for the first one.
+
+```
+catalog / auth / jobs          inference (model runs)
+        |                              ^
+        v                              |
+ SOCAITY_BACKEND_URL          INFERENCE_BACKEND_URL
+ (set on socaity-mcp)         (set on socaity_backend)
+        |                              ^
+        v                              |
+ web backend /v1/sdk/install_service --+  embeds gateway URL in deployment.address
+        |
+   socaity.connect -> fastSDK.submit_job -> POST {gateway URL}/...
+```
+
+When `run_service` calls `socaity.connect`, the SDK hits `POST /v1/sdk/install_service` on the web backend. The backend's `_gateway_deployment()` stamps each deployment with `{INFERENCE_BACKEND_URL}/services/v1/{deployment_id}` (see `socaity_backend/endpoints/sdk.py`). fastSDK then sends job traffic to that address. MCP never reads `INFERENCE_BACKEND_URL` itself.
+
+For a test MCP deploy to stay off production inference, set `SOCAITY_BACKEND_URL` to the test web backend and ensure that backend's container has `INFERENCE_BACKEND_URL` pointing at the test inference gateway. See `.env.example` for all variables.
