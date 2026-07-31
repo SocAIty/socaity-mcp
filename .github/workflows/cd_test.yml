@@ -15,7 +15,7 @@ env:
   REGISTRY_NAME: "socaity-test"
   IMAGE_NAME: "test-socaity-mcp"
   NAMESPACE_NAME: "test-socaity-mcp"
-  SOCAITY_BACKEND_URL: ${{ secrets.SOCAITY_TEST_BACKEND_URL }}
+  SOCAITY_BACKEND_URL: ${{ secrets.SOCAITY_BACKEND_URL }}
 jobs:
   build-and-push:
     name: "🐳 Build & Push"
@@ -80,8 +80,8 @@ jobs:
 
           CONTAINER_ID=$(scw container container list namespace-id=$NAMESPACE_ID name=${{ env.IMAGE_NAME }} -o json | jq -r '.[0].id // empty')
 
-          MEMORY_LIMIT=1GB
-          MVCPU_LIMIT=500
+          MEMORY_LIMIT=256MB
+          MVCPU_LIMIT=140
 
           if [ -z "$CONTAINER_ID" ]; then
             echo "🆕 Creating container ${{ env.IMAGE_NAME }}..."
