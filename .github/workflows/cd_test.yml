@@ -81,7 +81,7 @@ jobs:
 
           CONTAINER_ID=$(scw container container list namespace-id=$NAMESPACE_ID name=${{ env.IMAGE_NAME }} -o json | jq -r '.[0].id // empty')
 
-          MEMORY_LIMIT=256MB
+          MEMORY_LIMIT=0.25GB
           MVCPU_LIMIT=140
 
           if [ -z "$CONTAINER_ID" ]; then
