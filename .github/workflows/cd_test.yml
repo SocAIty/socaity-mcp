@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
 
           if [ -z "${{ env.SOCAITY_BACKEND_URL }}" ]; then
-            echo "❌ Error: SOCAITY_TEST_BACKEND_URL secret is not set"
+            echo "❌ Error: SOCAITY_BACKEND_URL secret is not set"
             exit 1
           fi
 
