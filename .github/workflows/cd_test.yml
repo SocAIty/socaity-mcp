@@ -1,0 +1,110 @@
+name: "CD · SocAIty MCP (Test)"
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+concurrency:
+  group: cd-socaity-mcp-test-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+  SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+  SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+  SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+  SCW_DEFAULT_REGION: "fr-par"
+  REGISTRY_NAME: "socaity-test"
+  IMAGE_NAME: "test-socaity-mcp"
+  NAMESPACE_NAME: "test-socaity-mcp"
+  SOCAITY_BACKEND_URL: ${{ secrets.SOCAITY_TEST_BACKEND_URL }}
+jobs:
+  build-and-push:
+    name: "🐳 Build & Push"
+    uses: SocAIty/APIPodInferenceBE/.github/workflows/_reusable-docker-build.yml@main
+    with:
+      environment: test
+      images: |
+        [
+          {
+            "name": "test-socaity-mcp",
+            "context": ".",
+            "dockerfile": "Dockerfile"
+          }
+        ]
+      namespace: "socaity-test"
+      scw_region: "fr-par"
+    secrets: inherit
+  deploy:
+    name: "🚀 Deploy to Scaleway"
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    env:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+      SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+      SCW_DEFAULT_REGION: "fr-par"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Scaleway CLI
+        run: |
+          LATEST_VERSION=$(curl -s https://api.github.com/repos/scaleway/scaleway-cli/releases/latest | jq -r .tag_name | sed 's/v//')
+          curl -L "https://github.com/scaleway/scaleway-cli/releases/download/v${LATEST_VERSION}/scaleway-cli_${LATEST_VERSION}_linux_amd64" -o scw
+          chmod +x scw
+          sudo mv scw /usr/local/bin/scw
+
+      - name: Deploy Serverless Container
+        run: |
+          set -euo pipefail
+
+          if [ -z "${{ env.SOCAITY_BACKEND_URL }}" ]; then
+            echo "❌ Error: SOCAITY_TEST_BACKEND_URL secret is not set"
+            exit 1
+          fi
+
+          IMAGE_URI=$(echo '${{ needs.build-and-push.outputs.image_map }}' | jq -r '."${{ env.IMAGE_NAME }}"')
+
+          if [ -z "$IMAGE_URI" ] || [ "$IMAGE_URI" == "null" ]; then
+            echo "❌ Error: Could not find image URI for ${{ env.IMAGE_NAME }} in image_map"
+            exit 1
+          fi
+          echo "📦 Deploying image: $IMAGE_URI"
+
+          NAMESPACE_ID=$(scw container namespace list name=${{ env.NAMESPACE_NAME }} -o json | jq -r '.[0].id // empty')
+          if [ -z "$NAMESPACE_ID" ]; then
+            echo "Creating namespace ${{ env.NAMESPACE_NAME }}..."
+            NAMESPACE_ID=$(scw container namespace create name=${{ env.NAMESPACE_NAME }} -o json | jq -r '.id')
+          fi
+          echo "✅ Namespace ID: $NAMESPACE_ID"
+
+          CONTAINER_ID=$(scw container container list namespace-id=$NAMESPACE_ID name=${{ env.IMAGE_NAME }} -o json | jq -r '.[0].id // empty')
+
+          MEMORY_LIMIT=1GB
+          MVCPU_LIMIT=500
+
+          if [ -z "$CONTAINER_ID" ]; then
+            echo "🆕 Creating container ${{ env.IMAGE_NAME }}..."
+            CONTAINER_ID=$(scw container container create \
+              namespace-id=$NAMESPACE_ID \
+              name=${{ env.IMAGE_NAME }} \
+              image=$IMAGE_URI \
+              port=8080 \
+              mvcpu-limit=$MVCPU_LIMIT \
+              memory-limit-bytes=$MEMORY_LIMIT \
+              min-scale=1 \
+              max-scale=5 \
+              environment-variables.SOCAITY_BACKEND_URL=${{ env.SOCAITY_BACKEND_URL }} \
+              --wait \
+              -o json | jq -r '.id')
+          else
+            echo "🔄 Updating container ${{ env.IMAGE_NAME }}..."
+            scw container container update "$CONTAINER_ID" \
+              image=$IMAGE_URI \
+              mvcpu-limit=$MVCPU_LIMIT \
+              memory-limit-bytes=$MEMORY_LIMIT \
+              min-scale=1 \
+              environment-variables.SOCAITY_BACKEND_URL=${{ env.SOCAITY_BACKEND_URL }} \
+              --wait
+          fi
+          echo "✅ Container rollout complete. ID: $CONTAINER_ID"

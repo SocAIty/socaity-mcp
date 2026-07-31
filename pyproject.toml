@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "socaity-mcp"
+version = "0.1.0"
+description = "MCP server for the socaity platform: catalog search, service execution and job control for coding agents."
+requires-python = ">=3.10"
+authors = [
+    { name = "SocAIty" }
+]
+license = { text = "MIT" }
+readme = "README.md"
+dependencies = [
+    "fastmcp>=3.4",
+    "httpx",
+    "socaity>=0.2.0",
+    "uvicorn",
+]
+
+[project.scripts]
+socaity-mcp = "socaity_mcp.__main__:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "mypy",
+]
+
+[project.urls]
+Repository = "https://github.com/SocAIty/socaity-mcp"
+Homepage = "https://www.socaity.ai"
+
+[tool.setuptools.packages.find]
+include = ["socaity_mcp*"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+asyncio_mode = "auto"
+pythonpath = [".", "../socaity", "../socaity-cli", "../socaity-schemas", "../fastsdk", "../APIPodRegistry", "../media-toolkit", "../meseex"]
+
+[tool.ruff]
+line-length = 120
+exclude = ["venv", "dist", "build", "*.egg-info"]
+
+[tool.ruff.lint]
+# UP is off on purpose: the sibling packages (socaity, fastsdk) still support older
+# runtimes and use typing.Optional/List, and mixing both styles reads worse than either.
+ignore = ["E203", "E501", "W291", "W293", "UP"]
+
+[tool.mypy]
+ignore_missing_imports = true
+follow_imports = "silent"
