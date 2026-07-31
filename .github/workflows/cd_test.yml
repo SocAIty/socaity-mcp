@@ -15,7 +15,6 @@ env:
   REGISTRY_NAME: "socaity-test"
   IMAGE_NAME: "test-socaity-mcp"
   NAMESPACE_NAME: "test-socaity-mcp"
-  SOCAITY_BACKEND_URL: https://testsocaitybackend6cabe2ac-test-socaity-backend.functions.fnc.fr-par.scw.cloud
 jobs:
   build-and-push:
     name: "🐳 Build & Push"
@@ -37,12 +36,14 @@ jobs:
     name: "🚀 Deploy to Scaleway"
     needs: build-and-push
     runs-on: ubuntu-latest
+    environment: test
     env:
       SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
       SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
       SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
       SCW_DEFAULT_REGION: "fr-par"
+      SOCAITY_BACKEND_URL: ${{ secrets.SOCAITY_BACKEND_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,8 +59,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${{ env.SOCAITY_BACKEND_URL }}" ]; then
-            echo "❌ Error: SOCAITY_BACKEND_URL secret is not set"
+          if [ -z "${SOCAITY_BACKEND_URL:-}" ]; then
+            echo "❌ Error: SOCAITY_BACKEND_URL is not set (add it to the test environment or repository secrets)"
             exit 1
           fi
 
@@ -94,7 +95,7 @@ jobs:
               memory-limit-bytes=$MEMORY_LIMIT \
               min-scale=1 \
               max-scale=5 \
-              environment-variables.SOCAITY_BACKEND_URL=${{ env.SOCAITY_BACKEND_URL }} \
+              environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
               --wait \
               -o json | jq -r '.id')
           else
@@ -104,7 +105,7 @@ jobs:
               mvcpu-limit=$MVCPU_LIMIT \
               memory-limit-bytes=$MEMORY_LIMIT \
               min-scale=1 \
-              environment-variables.SOCAITY_BACKEND_URL=${{ env.SOCAITY_BACKEND_URL }} \
+              environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
               --wait
           fi
           echo "✅ Container rollout complete. ID: $CONTAINER_ID"

@@ -18,7 +18,6 @@ env:
   REGISTRY_NAME: "socaity-prod"
   IMAGE_NAME: "prod-socaity-mcp"
   NAMESPACE_NAME: "prod-socaity-mcp"
-  SOCAITY_BACKEND_URL: "https://webapi.socaity.ai"
 
 jobs:
   build-and-push:
@@ -42,12 +41,14 @@ jobs:
     name: "🚀 Deploy to Scaleway"
     needs: build-and-push
     runs-on: ubuntu-latest
+    environment: prod
     env:
       SCW_ACCESS_KEY: ${{ secrets.SCW_PROD_ACCESS_KEY }}
       SCW_SECRET_KEY: ${{ secrets.SCW_PROD_SECRET_KEY }}
       SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_PROD_PROJECT_ID }}
       SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
       SCW_DEFAULT_REGION: "fr-par"
+      SOCAITY_BACKEND_URL: "https://webapi.socaity.ai"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,26 +64,32 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [ -z "${SOCAITY_BACKEND_URL:-}" ]; then
+            echo "❌ Error: SOCAITY_BACKEND_URL is not set (add it to the prod environment or repository secrets)"
+            exit 1
+          fi
+
           IMAGE_URI=$(echo '${{ needs.build-and-push.outputs.image_map }}' | jq -r '."${{ env.IMAGE_NAME }}"')
           if [ -z "$IMAGE_URI" ] || [ "$IMAGE_URI" == "null" ]; then
-            echo "Error: Could not find image URI for ${{ env.IMAGE_NAME }} in image_map"
+            echo "❌ Error: Could not find image URI for ${{ env.IMAGE_NAME }} in image_map"
             exit 1
           fi
 
           MEMORY_LIMIT=1GB
           MVCPU_LIMIT=500
-          echo "Deploying image: $IMAGE_URI"
+          echo "📦 Deploying image: $IMAGE_URI"
 
           NAMESPACE_ID=$(scw container namespace list name=${{ env.NAMESPACE_NAME }} -o json | jq -r '.[0].id // empty')
           if [ -z "$NAMESPACE_ID" ]; then
             echo "Creating namespace ${{ env.NAMESPACE_NAME }}..."
             NAMESPACE_ID=$(scw container namespace create name=${{ env.NAMESPACE_NAME }} -o json | jq -r '.id')
           fi
+          echo "✅ Namespace ID: $NAMESPACE_ID"
 
           CONTAINER_ID=$(scw container container list namespace-id=$NAMESPACE_ID name=${{ env.IMAGE_NAME }} -o json | jq -r '.[0].id // empty')
 
           if [ -z "$CONTAINER_ID" ]; then
-            echo "Creating container ${{ env.IMAGE_NAME }}..."
+            echo "🆕 Creating container ${{ env.IMAGE_NAME }}..."
             CONTAINER_ID=$(scw container container create \
               namespace-id=$NAMESPACE_ID \
               name=${{ env.IMAGE_NAME }} \
@@ -92,18 +99,18 @@ jobs:
               memory-limit-bytes=$MEMORY_LIMIT \
               min-scale=1 \
               max-scale=5 \
-              environment-variables.SOCAITY_BACKEND_URL=${{ env.SOCAITY_BACKEND_URL }} \
+              environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
               --wait \
               -o json | jq -r '.id')
           else
-            echo "Updating container ${{ env.IMAGE_NAME }}..."
+            echo "🔄 Updating container ${{ env.IMAGE_NAME }}..."
             scw container container update "$CONTAINER_ID" \
               image=$IMAGE_URI \
               mvcpu-limit=$MVCPU_LIMIT \
               memory-limit-bytes=$MEMORY_LIMIT \
               min-scale=1 \
-              environment-variables.SOCAITY_BACKEND_URL=${{ env.SOCAITY_BACKEND_URL }} \
+              environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
               --wait
           fi
 
-          echo "Deployment complete."
+          echo "✅ Container rollout complete. ID: $CONTAINER_ID"

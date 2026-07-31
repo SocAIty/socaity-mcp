@@ -60,7 +60,7 @@ Scaleway serverless containers, same pattern as `socaity_backend`:
 | `test` | `cd_test.yml` | `socaity-test` | `test-socaity-mcp` |
 | `main` | `cd_prod.yml` | `socaity-prod` | `prod-socaity-mcp` |
 
-The HTTP server listens on port **8080** (`/mcp`, `/public/mcp`). Prod sets `SOCAITY_BACKEND_URL=https://webapi.socaity.ai` at deploy time. Test reads `SOCAITY_TEST_BACKEND_URL` from GitHub secrets (URL of the test web backend container).
+The HTTP server listens on port **8080** (`/mcp`, `/public/mcp`). Test and prod read `SOCAITY_BACKEND_URL` from their GitHub environment secrets (`test` / `prod`). The deploy job must declare the matching `environment` or environment-scoped secrets resolve empty.
 
 ### Platform vs inference routing
 
