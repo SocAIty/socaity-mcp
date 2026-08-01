@@ -1,4 +1,5 @@
 """Catalog discovery tools: find a service or model, then read its call signature."""
+
 from __future__ import annotations
 
 from typing import Callable, List, Optional
@@ -56,7 +57,10 @@ def register(mcp: FastMCP, session: Callable) -> None:
         """
         with session():
             services = socaity.list_services(
-                q=query, category=categories.resolve(category), limit=limit, offset=offset,
+                q=query,
+                category=categories.resolve(category),
+                limit=limit,
+                offset=offset,
             )
             return page([service_summary(service) for service in services], limit, offset)
 

@@ -5,6 +5,7 @@ agent cancels or inspects the job from a *different* MCP request. This registry 
 the bridge. Entries are keyed by platform job id and carry the fingerprint of the
 credential that started them, so one caller can never cancel another caller's job.
 """
+
 from __future__ import annotations
 
 import hashlib

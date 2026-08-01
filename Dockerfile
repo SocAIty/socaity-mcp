@@ -14,4 +14,4 @@ ENV SOCAITY_BACKEND_URL=https://webapi.socaity.ai
 
 EXPOSE 8080
 
-CMD ["socaity-mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["python", "-m", "socaity_mcp.server", "--transport", "http", "--host", "0.0.0.0", "--port", "8080"]

@@ -1,4 +1,5 @@
 """Project tools: group jobs and files into something the user can come back to."""
+
 from __future__ import annotations
 
 from typing import Callable, List, Optional
@@ -64,9 +65,7 @@ def register(mcp: FastMCP, session: Callable) -> None:
             The project id, which you pass to add_to_project.
         """
         with session():
-            resolved = socaity.upsert_project(
-                display_name=display_name, description=description, project_id=project_id
-            )
+            resolved = socaity.upsert_project(display_name=display_name, description=description, project_id=project_id)
         if not resolved:
             raise ToolError("Could not save the project.")
         return {"project_id": resolved}
@@ -93,7 +92,5 @@ def register(mcp: FastMCP, session: Callable) -> None:
             Whether the change was applied.
         """
         with session():
-            changed = socaity.modify_project_members(
-                project_id, job_ids=job_ids, file_ids=file_ids, add=not remove
-            )
+            changed = socaity.modify_project_members(project_id, job_ids=job_ids, file_ids=file_ids, add=not remove)
         return {"project_id": project_id, "changed": bool(changed)}

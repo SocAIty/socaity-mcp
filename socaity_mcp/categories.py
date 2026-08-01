@@ -4,6 +4,7 @@ Services carry category ids, and the catalog never fills the slug field, so a ra
 service listing shows an agent nothing but UUIDs. The category list is small and
 near static, so both directions of the mapping are built once per process.
 """
+
 from __future__ import annotations
 
 from functools import lru_cache

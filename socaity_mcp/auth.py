@@ -1,21 +1,18 @@
 """Caller authentication and per-request credential binding.
 
-Every tool call runs against exactly one credential. On HTTP the credential is the
-bearer token FastMCP already verified; over stdio it is the local key from
-``SOCAITY_API_KEY`` or ``socaity login``. The credential is bound to a
-``socaity.Session`` for the duration of the call, so two concurrent callers can
-never share a backend client or a provider stack.
+Every tool call runs against exactly one credential, bound to a ``socaity.Session``
+for the duration of the call.
 
-Two bearer shapes are accepted. Platform API keys (``sk_``/``tk_``) are verified
-against the backend. Supabase OAuth access tokens are verified against the project
-JWKS and then exchanged for a ``tk_`` agent key through ``/v1/cli-auth/exchange``,
-because the inference path only accepts platform keys.
+HTTP: the bearer FastMCP already verified (``sk_``/``tk_``, or a Supabase JWT
+exchanged for a ``tk_`` via ``/v1/cli-auth/exchange``).
+stdio / in-memory: ``settings.test_socaity_api_key`` (no HTTP headers).
 """
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Dict, Iterator, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import httpx
 from fastmcp.exceptions import ToolError
@@ -28,8 +25,8 @@ from socaity_mcp.settings import settings
 API_KEY_PREFIXES = ("sk_", "tk_")
 
 _MISSING_CREDENTIALS = (
-    "No socaity credentials for this call. Set SOCAITY_API_KEY, run `socaity login`, "
-    "or connect to the authenticated MCP endpoint with an Authorization header."
+    "Missing credentials. Send Authorization: Bearer <socaity key>, "
+    "or set TEST_SOCAITY_API_KEY for stdio debug."
 )
 
 
@@ -71,11 +68,14 @@ class SocaityApiKeyVerifier(TokenVerifier):
         return access_token
 
     async def _whoami(self, token: str) -> Optional[dict]:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.get(
-                f"{self.backend_url}/v1/profile/whoami",
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.get(
+                    f"{self.backend_url}/v1/profile/whoami",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+        except httpx.HTTPError:
+            return None
         if response.status_code != 200:
             return None
         identity = response.json()
@@ -117,11 +117,14 @@ class ChainedTokenVerifier(TokenVerifier):
         if cached and cached[0] > time.monotonic():
             return cached[1]
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post(
-                f"{settings.backend_url.rstrip('/')}/v1/cli-auth/exchange",
-                headers={"Authorization": f"Bearer {jwt}"},
-            )
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.post(
+                    f"{settings.backend_url.rstrip('/')}/v1/cli-auth/exchange",
+                    headers={"Authorization": f"Bearer {jwt}"},
+                )
+        except httpx.HTTPError:
+            return None
         if response.status_code != 200:
             return None
         api_key = response.json().get("api_key")
@@ -132,20 +135,19 @@ class ChainedTokenVerifier(TokenVerifier):
 
 
 def caller_api_key() -> Optional[str]:
-    """Platform API key of the current caller.
+    """Platform API key for the current call.
 
-    OAuth callers carry their exchanged ``tk_`` key in the token claims; API key
-    callers are their own credential. Without transport auth (stdio) the local
-    key applies.
+    Prefer the verified HTTP bearer. Fall back to ``settings.test_socaity_api_key`` for
+    stdio and in-memory tests, where no Authorization header exists.
     """
     token = get_access_token()
     if token is not None:
         exchanged = (token.claims or {}).get("api_key")
         return exchanged or token.token
-    return settings.local_api_key
+    return settings.test_socaity_api_key
 
 
-def _session(api_key: Optional[str]) -> Session:
+def _session(api_key: str) -> Session:
     """Session that reports file results as URLs instead of downloading them.
 
     An agent host forwards URLs to its own client; materializing the bytes here would
@@ -161,19 +163,4 @@ def required_session() -> Iterator[Session]:
     if not api_key:
         raise ToolError(_MISSING_CREDENTIALS)
     with use_session(_session(api_key)) as session:
-        yield session
-
-
-@contextmanager
-def optional_session() -> Iterator[Session]:
-    """Bind the caller's credential if present, otherwise browse the public catalog."""
-    with use_session(_session(caller_api_key() or "")) as session:
-        yield session
-
-
-@contextmanager
-def anonymous_session() -> Iterator[Session]:
-    """Bind an empty credential. Used by the public mount so anonymous callers
-    can never inherit the server's own key."""
-    with use_session(_session("")) as session:
         yield session

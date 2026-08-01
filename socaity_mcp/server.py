@@ -1,82 +1,34 @@
-"""Server construction.
+"""MCP server for the socaity platform.
 
-Three shapes of the same tool set:
-
-- ``local_server``   stdio on a developer machine, credential from the environment.
-- ``public_server``  HTTP without auth, catalog reads only, strictly anonymous.
-- ``private_server`` HTTP with a verified socaity API key, full tool set.
-
-``http_app`` serves the last two side by side, so an agent can browse the catalog before
-it has credentials and switch endpoints once it does.
+``start_mcp("stdio")`` for local agents. ``start_mcp()`` / ``start_mcp("http")`` for
+hosted and local HTTP. HTTP requires ``Authorization: Bearer``; stdio uses
+``TEST_SOCAITY_API_KEY`` from settings.
 """
 from __future__ import annotations
 
-from contextlib import AsyncExitStack, asynccontextmanager
-from typing import Callable, Optional
+import argparse
+from pathlib import Path
+from typing import Literal
 
+import uvicorn
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.auth.providers.supabase import SupabaseProvider
-from starlette.applications import Starlette
-from starlette.routing import Mount
 
-from socaity_mcp import playbook
 from socaity_mcp.auth import (
     ChainedTokenVerifier,
     SocaityApiKeyVerifier,
-    anonymous_session,
-    optional_session,
     required_session,
 )
 from socaity_mcp.settings import settings
 from socaity_mcp.tools import catalog, files, jobs, projects, run
 
 MCP_PATH = "/mcp"
-PUBLIC_PREFIX = "/public"
+INSTRUCTIONS = (Path(__file__).resolve().parent / "resources" / "README.md").read_text(encoding="utf-8")
 
 
-def _build(
-    name: str,
-    catalog_session: Callable,
-    private_session: Optional[Callable] = None,
-    auth: Optional[AuthProvider] = None,
-) -> FastMCP:
-    """Assemble a server. Without ``private_session`` only the public catalog is served."""
-    mcp = FastMCP(
-        name,
-        instructions=playbook.INSTRUCTIONS,
-        auth=auth,
-        list_page_size=settings.list_page_size,
-    )
-    catalog.register(mcp, catalog_session)
-    if private_session is not None:
-        run.register(mcp, private_session)
-        jobs.register(mcp, private_session)
-        projects.register(mcp, private_session)
-        files.register(mcp, private_session)
-    playbook.register(mcp)
-    return mcp
-
-
-def local_server() -> FastMCP:
-    """Single-user server for stdio. Catalog works without credentials; the rest needs one."""
-    return _build("socaity", optional_session, required_session)
-
-
-def public_server() -> FastMCP:
-    """Anonymous catalog access. Never touches the server's own credential."""
-    return _build("socaity-public", anonymous_session)
-
-
-def _private_auth() -> AuthProvider:
-    """Auth provider of the private mount.
-
-    With a Supabase project configured, the mount serves the OAuth discovery
-    metadata (protected resource + authorization server forwarding), which is what
-    lets Claude Code and Cursor open a browser login on the first 401. Bearer API
-    keys keep working through the chained verifier. Without Supabase config the
-    mount stays API-key only.
-    """
+def _auth() -> AuthProvider:
+    """HTTP transport auth. OAuth when Supabase is configured, otherwise API keys only."""
     if not settings.oauth_enabled:
         return SocaityApiKeyVerifier()
     provider = SupabaseProvider(
@@ -85,32 +37,51 @@ def _private_auth() -> AuthProvider:
         algorithm=settings.supabase_jwt_algorithm,
         resource_name="socaity MCP",
     )
-    # Replace the provider's plain JWT verifier with the chain that also accepts
-    # sk_/tk_ keys and swaps verified JWTs for a platform agent key.
     provider.token_verifier = ChainedTokenVerifier(provider.token_verifier)
     return provider
 
 
-def private_server() -> FastMCP:
-    """Full tool set behind a verified socaity credential (API key or OAuth)."""
-    return _build("socaity", required_session, required_session, auth=_private_auth())
+def create_server(*, require_auth: bool = True) -> FastMCP:
+    """Assemble the MCP server. ``require_auth`` is True for HTTP, False for stdio/memory."""
+    mcp = FastMCP(
+        "socaity",
+        instructions=INSTRUCTIONS,
+        auth=_auth() if require_auth else None,
+        list_page_size=settings.list_page_size,
+    )
+    catalog.register(mcp, required_session)
+    run.register(mcp, required_session)
+    jobs.register(mcp, required_session)
+    projects.register(mcp, required_session)
+    files.register(mcp, required_session)
+    return mcp
 
 
-def http_app() -> Starlette:
-    """ASGI app serving the public mount at /public/mcp and the private one at /mcp.
+def http_app():
+    """ASGI app at ``/mcp``."""
+    return create_server(require_auth=True).http_app(path=MCP_PATH)
 
-    Route order matters: the /public prefix is matched first, everything else (including
-    the OAuth resource metadata of the private mount) falls through to the private app.
-    """
-    public = public_server().http_app(path=MCP_PATH)
-    private = private_server().http_app(path=MCP_PATH)
 
-    @asynccontextmanager
-    async def lifespan(app: Starlette):
-        async with AsyncExitStack() as stack:
-            await stack.enter_async_context(public.lifespan(app))
-            await stack.enter_async_context(private.lifespan(app))
-            yield
+def start_mcp(
+    transport: Literal["stdio", "http"] = "http",
+    host: str = "0.0.0.0",
+    port: int = 8080,
+) -> None:
+    """Start the server. ``stdio`` for local agents, ``http`` for everything else."""
+    if transport == "stdio":
+        create_server(require_auth=False).run(transport="stdio")
+        return
+    uvicorn.run(http_app(), host=host, port=port)
 
-    routes = [Mount(PUBLIC_PREFIX, app=public), Mount("/", app=private)]
-    return Starlette(routes=routes, lifespan=lifespan)
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="socaity-mcp", description="MCP server for socaity.")
+    parser.add_argument("--transport", choices=["stdio", "http"], default="http")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8080)
+    args = parser.parse_args()
+    start_mcp(args.transport, host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

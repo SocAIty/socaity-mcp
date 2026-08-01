@@ -5,6 +5,7 @@ Catalog records carry far more than an agent needs to pick a service, and a raw
 These functions keep the fields an agent reasons about and drop the rest. Callers
 that need everything can still fetch the record through the platform API.
 """
+
 from __future__ import annotations
 
 from typing import Any, List, Optional

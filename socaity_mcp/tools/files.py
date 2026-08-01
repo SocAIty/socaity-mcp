@@ -3,6 +3,7 @@
 The server hands out URLs and never streams file bytes through itself. The agent host
 downloads what it needs, which keeps large results off this hop entirely.
 """
+
 from __future__ import annotations
 
 from typing import Callable, List, Optional

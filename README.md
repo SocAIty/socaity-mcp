@@ -14,46 +14,43 @@ pip install socaity-mcp
 
 ## Run
 
-Local, one agent, one credential (the usual Claude Code or Cursor setup):
-
 ```bash
-socaity-mcp                 # stdio transport
+# Local agent (Claude Code, Cursor stdio)
+python -m socaity_mcp.server --transport stdio
+
+# HTTP (local debug or hosted)
+python -m socaity_mcp.server --host 127.0.0.1 --port 8009
 ```
 
-Hosted, many callers, each with their own key:
+HTTP mount is `/mcp`. Every HTTP request needs `Authorization: Bearer <socaity key>`.
+stdio uses `TEST_SOCAITY_API_KEY` from settings (debug only).
 
-```bash
-socaity-mcp --transport http --port 8000
-```
-
-The HTTP server exposes two mounts. `/mcp` requires an `Authorization: Bearer <socaity key>` header and runs every tool under that caller's identity. `/public/mcp` needs no header and serves catalog search only, so an agent browsing for a model is never asked to log in.
-
-Claude Code:
-
-```bash
-claude mcp add socaity -- socaity-mcp
-```
-
-Cursor (`~/.cursor/mcp.json`):
+Cursor stdio:
 
 ```json
 {
   "mcpServers": {
     "socaity": {
-      "command": "socaity-mcp",
-      "env": { "SOCAITY_API_KEY": "sk_..." }
+      "command": "python",
+      "args": ["-m", "socaity_mcp.server", "--transport", "stdio"],
+      "env": { "TEST_SOCAITY_API_KEY": "sk_..." }
     }
   }
 }
 ```
 
-## Authentication
+Cursor HTTP:
 
-Over stdio the server uses your local credential: `SOCAITY_API_KEY`, or the login stored by `socaity login`. Nothing else to configure.
-
-Over HTTP the bearer token of each request is the credential. Keys are verified against the platform and cached briefly, and every tool call binds its own session, so two callers never share a client or a key.
-
-Get a key at [socaity.ai](https://www.socaity.ai) or with `socaity login`.
+```json
+{
+  "mcpServers": {
+    "socaity": {
+      "url": "http://127.0.0.1:8009/mcp",
+      "headers": { "Authorization": "Bearer sk_..." }
+    }
+  }
+}
+```
 
 ## Tools
 
@@ -65,22 +62,18 @@ Get a key at [socaity.ai](https://www.socaity.ai) or with `socaity login`.
 | Projects | `list_projects`, `get_project`, `upsert_project`, `add_to_project` |
 | Files | `list_files`, `get_file`, `keep_file` |
 
-Discovery works without a credential. Everything else runs as the authenticated caller.
-
-Results that are files come back as URLs, never as bytes. The agent host downloads what it needs, which keeps large media off this hop. `run_service` reports job progress while it waits, so a slow model does not look like a hang.
-
-The `socaity://playbook` resource carries the same guidance for the agent itself.
+Results that are files come back as URLs, never as bytes.
 
 ## Configuration
 
-| Variable | Default | Purpose |
-| -------- | ------- | ------- |
-| `SOCAITY_API_KEY` | login file | Credential used when the transport carries none |
-| `SOCAITY_BACKEND_URL` | `https://webapi.socaity.ai` | Platform API |
-| `SOCAITY_MCP_TOKEN_CACHE_TTL_S` | `300` | How long a verified key stays cached |
-| `SOCAITY_MCP_LIST_PAGE_SIZE` | `50` | Default page size for list tools |
-| `SOCAITY_MCP_JOB_POLL_INTERVAL_S` | `1.0` | Poll interval while a job runs |
-| `SOCAITY_MCP_JOB_TIMEOUT_S` | `1800` | Wait limit of `run_service` before it returns a running job |
+| Variable | Purpose |
+| -------- | ------- |
+| `SOCAITY_BACKEND_URL` | Platform API (server) |
+| `TEST_SOCAITY_API_KEY` | Debug only: stdio / memory pytest; HTTP clients send Bearer instead |
+| `SOCAITY_MCP_TOKEN_CACHE_TTL_S` | Verified-key cache TTL |
+| `SOCAITY_MCP_LIST_PAGE_SIZE` | Default list page size |
+| `SOCAITY_MCP_JOB_POLL_INTERVAL_S` | Poll interval while a job runs |
+| `SOCAITY_MCP_JOB_TIMEOUT_S` | `run_service` wait limit |
 
 ## Development
 
@@ -89,4 +82,4 @@ pip install -e .[dev]
 pytest
 ```
 
-Tests drive the server through an in-memory FastMCP client, so they exercise the real tool implementations without a network hop. They target `http://127.0.0.1:8000` by default; point `SOCAITY_BACKEND_URL` elsewhere to change that. Tests that need a credential read `SOCAITY_TEST_API_KEY` and skip without it. The test run redirects the config directory, so your own login is never used by accident.
+Tests live in `test/test_mcp.py`. Default `TRANSPORT = "memory"`. Set it to `"http"` to send the key as Bearer. OAuth login is manual (Claude Code), not in pytest.

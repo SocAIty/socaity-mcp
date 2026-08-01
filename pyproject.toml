@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-socaity-mcp = "socaity_mcp.__main__:main"
+socaity-mcp = "socaity_mcp.server:main"
 
 [project.optional-dependencies]
 dev = [
@@ -36,6 +36,9 @@ Homepage = "https://www.socaity.ai"
 
 [tool.setuptools.packages.find]
 include = ["socaity_mcp*"]
+
+[tool.setuptools.package-data]
+socaity_mcp = ["resources/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]

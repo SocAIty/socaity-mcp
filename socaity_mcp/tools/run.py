@@ -1,4 +1,5 @@
 """Execution tools: run a service endpoint and estimate what it will cost."""
+
 from __future__ import annotations
 
 import asyncio
