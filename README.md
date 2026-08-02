@@ -6,6 +6,16 @@ MCP server for the [socaity](https://www.socaity.ai) platform. It gives coding a
 claude code / cursor / langchain  <->  socaity-mcp  <->  socaity backend + inference
 ```
 
+# Use local with claude code
+
+Run in claude:
+
+claude mcp add socaity --transport stdio `
+  --env TEST_SOCAITY_API_KEY=sk_... `
+  --env SOCAITY_BACKEND_URL=https://localhost:8000 `
+  -- A:\projects\socaity-mcp\venv\Scripts\python.exe -m socaity_mcp.server --transport stdio
+
+
 ## Install
 
 ```bash
@@ -56,13 +66,25 @@ Cursor HTTP:
 
 | Group | Tools |
 | ----- | ----- |
-| Discovery | `search_services`, `describe_service`, `search_models`, `list_categories` |
+| Discovery | `search_services`, `get_service`, `search_models`, `list_categories` |
 | Execution | `run_service`, `estimate_price` |
 | Jobs | `list_jobs`, `get_job`, `cancel_job` |
 | Projects | `list_projects`, `get_project`, `upsert_project`, `add_to_project` |
 | Files | `list_files`, `get_file`, `keep_file` |
 
 Results that are files come back as URLs, never as bytes.
+
+## Resources
+
+Markdown guides the agent should read at the right workflow stage (listed via MCP `resources/list`):
+
+| URI | Purpose |
+| --- | ------- |
+| `resource://readme` | Full playbook: get-started, planning, execution, files, projects |
+| `resource://ambiguity_resolution_protocol` | Scoring protocol when intent is underspecified |
+| `resource://plan_guide` | Workflow patterns and service chaining |
+
+Server `instructions` come from `resources/about.md` (About plus short URI pointers; 2048-char limit).
 
 ## Configuration
 

@@ -11,7 +11,7 @@ agent host --MCP--> socaity_mcp.tools --> socaity SDK --> backend (/v1/*) + infe
 | Module | Responsibility |
 | ------ | -------------- |
 | `server.py` | `create_server` / `start_mcp(stdio|http)` entry point |
-| `resources/` | Static agent instructions (`README.md`), loaded into FastMCP `instructions` |
+| `resources/` | Markdown guides as MCP `FileResource`s; `about.md` is loaded as FastMCP `instructions` |
 | `auth.py` | Key verification and per-call session binding |
 | `settings.py` | Environment configuration, read once at import |
 | `categories.py` | Category id/name mapping, cached per process |

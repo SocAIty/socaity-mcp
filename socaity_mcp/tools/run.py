@@ -90,8 +90,9 @@ def register(mcp: FastMCP, session: Callable) -> None:
     ) -> dict:
         """Run an AI service and wait for its result. This is how work gets done here.
 
-        Call describe_service first when you do not know the parameter names: ``params``
-        keys must match that endpoint's parameters exactly. Progress is reported while
+        Call get_service (with ``expand`` including ``deployments.contract``) or
+        search_services with the same expand when you do not know the parameter names:
+        ``params`` keys must match that endpoint's parameters exactly. Progress is reported while
         the job runs, so a slow model does not look like a hang.
 
         File results come back as URLs, never as bytes. Hand those URLs to the user or

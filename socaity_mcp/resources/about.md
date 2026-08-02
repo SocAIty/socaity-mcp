@@ -1,0 +1,20 @@
+# About
+Socaity runs services on demand.
+A service is anything that exposes openAPI compatible endpoints. 
+Socaity is spezialized in AI and genAI services (image, video, audio, speech, LLM) with their MaaS catalog and agents deployed as services.
+You as a client can explore and run those services via this MCP and use other platform features.
+This is extremely powerful if services are chained together to achieve a goal.
+Running a service spawns a job that is managed by the platform.
+
+Data model:
+An AIModel is passive metadata describing model architecture, weight artifacts, parameter counts, capabilities, licenses, and benchmark scores. It contains no runtime address, execution logic, or infrastructure bindings, making direct execution impossible.
+An Endpoint is a machine-readable API contract (path, method, parameters, responses, standard_schema). It specifies the request-response payload schema and transport interface for interacting with deployed code.
+An AIService is the aggregate catalog root. It encapsulates deployments, billing configurations, endpoints, and associated underlying AIModel entities. Calling a service endpoint provisions compute, routes payloads to the serving container, and spawns a platform Job.
+
+Socaity enables you to go from intent to demo to production ready agents & services, software. Run your Busines logic we run the whole infrastructure iceberg.
+
+# Guides
+Full agent playbook and protocols are MCP resources (the server lists them). Read before planning or executing:
+- resource://readme: get-started workflow, tool categories, planning, execution, files, projects.
+- resource://ambiguity_resolution_protocol: scoring and action protocol when intent is underspecified.
+- resource://plan_guide: workflow patterns and service-chaining for rough-to-fine planning.

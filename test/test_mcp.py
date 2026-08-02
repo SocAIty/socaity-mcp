@@ -34,7 +34,7 @@ SDXL_SERVICE = "bytedance-sdxl-lightning-4step"
 
 EXPECTED_TOOLS = {
     "search_services",
-    "describe_service",
+    "get_service",
     "search_models",
     "list_categories",
     "run_service",
@@ -123,8 +123,8 @@ async def test_search_pages_with_next_offset(client):
 
 @needs_backend
 @needs_key
-async def test_describe_service_returns_callable_parameters(client):
-    detail = (await client.call_tool("describe_service", {"identifier": SDXL_SERVICE})).data
+async def test_get_service_returns_callable_parameters(client):
+    detail = (await client.call_tool("get_service", {"identifier": SDXL_SERVICE})).data
     assert detail["found"] is True
     assert detail["endpoints"]
     assert any(parameter["name"] == "prompt" for parameter in detail["endpoints"][0]["parameters"])
@@ -132,8 +132,8 @@ async def test_describe_service_returns_callable_parameters(client):
 
 @needs_backend
 @needs_key
-async def test_describe_unknown_service_reports_not_found(client):
-    detail = (await client.call_tool("describe_service", {"identifier": "does-not-exist-42"})).data
+async def test_get_unknown_service_reports_not_found(client):
+    detail = (await client.call_tool("get_service", {"identifier": "does-not-exist-42"})).data
     assert detail["found"] is False
 
 
