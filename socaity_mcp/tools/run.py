@@ -16,7 +16,7 @@ from socaity_mcp.auth import caller_api_key
 from socaity_mcp.running_jobs import running_jobs
 from socaity_mcp.settings import settings
 
-JOB_FLAGS = ("is_public", "is_temporary")
+JOB_FLAGS = ("is_public", "expires_at")
 
 
 def _resolve_endpoint(client: FastClient, endpoint: Optional[str]):
@@ -35,7 +35,7 @@ def _resolve_endpoint(client: FastClient, endpoint: Optional[str]):
     raise ToolError(f"Endpoint '{endpoint}' not found. This service exposes: {known}")
 
 
-def _call_params(endpoint, params: Optional[dict], flags: Dict[str, bool]) -> dict:
+def _call_params(endpoint, params: Optional[dict], flags: Dict[str, Any]) -> dict:
     """Merge caller params with the job flags the endpoint actually accepts."""
     call = dict(params or {})
     accepted = {parameter.name for parameter in endpoint.parameters}
@@ -85,7 +85,7 @@ def register(mcp: FastMCP, session: Callable) -> None:
         endpoint: Optional[str] = None,
         params: Optional[dict] = None,
         is_public: bool = False,
-        is_temporary: bool = True,
+        expires_at: Optional[str] = None,
         timeout_s: Optional[float] = None,
     ) -> dict:
         """Run an AI service and wait for its result. This is how work gets done here.
@@ -105,8 +105,7 @@ def register(mcp: FastMCP, session: Callable) -> None:
                 first endpoint, which is the right one for single-purpose services.
             params: Endpoint arguments, e.g. {"prompt": "a cute robot dog"}.
             is_public: Publish the job and its results in the socaity feed. Default private.
-            is_temporary: Delete the produced files after the retention window. Set False
-                when the user wants to keep the output permanently.
+            expires_at: Optional ISO timestamp for produced files. Null keeps them permanently.
             timeout_s: Give up waiting after this many seconds. The job keeps running on
                 the platform; poll it with get_job.
 
@@ -124,7 +123,7 @@ def register(mcp: FastMCP, session: Callable) -> None:
             await ctx.info(f"Running {client.service.name or client.service.id}{target.path}")
             job = client.submit_job(
                 target.path,
-                **_call_params(target, params, {"is_public": is_public, "is_temporary": is_temporary}),
+                **_call_params(target, params, {"is_public": is_public, "expires_at": expires_at}),
             )
 
             reported = -1.0
