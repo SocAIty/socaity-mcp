@@ -48,7 +48,9 @@ EXPECTED_TOOLS = {
     "add_to_project",
     "list_files",
     "get_file",
-    "keep_file",
+    "get_storage_usage",
+    "update_file",
+    "delete_file",
 }
 
 
@@ -107,34 +109,38 @@ async def test_list_categories(client):
 @needs_key
 async def test_search_services(client):
     result = (await client.call_tool("search_services", {"query": "image", "limit": 5})).data
-    assert result["items"]
-    assert result["count"] <= 5
-    assert {"id", "name", "description"} <= set(result["items"][0])
+    assert isinstance(result, list)
+    assert len(result) <= 5
+    assert {"id", "name"} <= set(result[0])
 
 
 @needs_backend
 @needs_key
 async def test_search_pages_with_next_offset(client):
     first = (await client.call_tool("search_services", {"limit": 2})).data
-    assert first["next_offset"] == 2
+    assert len(first) == 2
     second = (await client.call_tool("search_services", {"limit": 2, "offset": 2})).data
-    assert {item["id"] for item in first["items"]}.isdisjoint({item["id"] for item in second["items"]})
+    assert {item["id"] for item in first}.isdisjoint({item["id"] for item in second})
 
 
 @needs_backend
 @needs_key
 async def test_get_service_returns_callable_parameters(client):
     detail = (await client.call_tool("get_service", {"identifier": SDXL_SERVICE})).data
-    assert detail["found"] is True
-    assert detail["endpoints"]
-    assert any(parameter["name"] == "prompt" for parameter in detail["endpoints"][0]["parameters"])
+    assert detail is not None
+    deployments = detail.get("deployments") or []
+    assert deployments
+    contract = deployments[0].get("contract") or {}
+    endpoints = contract.get("endpoints") or []
+    assert endpoints
+    assert any(parameter.get("name") == "prompt" for endpoint in endpoints for parameter in endpoint.get("parameters") or [])
 
 
 @needs_backend
 @needs_key
 async def test_get_unknown_service_reports_not_found(client):
     detail = (await client.call_tool("get_service", {"identifier": "does-not-exist-42"})).data
-    assert detail["found"] is False
+    assert detail is None
 
 
 @needs_backend

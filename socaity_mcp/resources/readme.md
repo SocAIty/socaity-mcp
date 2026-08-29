@@ -6,8 +6,8 @@
 - Get familiar with the tools. 
 - Print a welcome to socaity to the user with what he can do with socaity including the tools.
 2. Ask the user what he wants to generate or build. 
-4. Interpret the user intent and ambiguity resolution
-5. (Optional) Check available user credits.
+3. Interpret the user intent and ambiguity resolution
+4. (Optional) Check available user credits.
 5. Search
 6. Plan
 7. Execute
@@ -24,6 +24,14 @@
 Often the users instructions suffer from Ambiguity are Underspecified / incomplete, vague or unverifiable.
 You should resolve this to become as precise on what to generate and the verifyable outcome.
 Read resource://ambiguity_resolution_protocol for learning how to do this.
+
+1. Understand the user intent. 
+- If very ambigous -> Ambiguity resolution protocol
+- If not very ambigous -> Draft plan(s) and present to user.
+- If chosen plan still has open points -> Ambiguity_resolution_protocol
+
+2. Execute
+- If during execution ambiguities appear -> Ambiguity resolution protocol
 
 # Plan
 
@@ -50,14 +58,27 @@ iii. Optionally estimate price and runtime using the estimate_price tool for tas
 - Present the plans to the user and ask for changes or to directly execute it.
 
 # Execute
+
+If a plan involves multiple outputs then create a project to group them.
+During run: Assign the outputs to the project when running the task so that they are grouped and can be better found later.
+
 Execute the plan(s).
 If there are jobs that can be done parallel execute them in parallel.
+If during execution ambiguities appear -> Ambiguity Resolution Protocol + Replan.
+If during execution other problems appear -> Execution Problem Resolution Protocol
 
 Results arrive as URLs, with metadata about the job, not as bytes. Download them on your side when the user wants
-the file locally with a simple CURL request. The end-result should always be downloaded.
+the file locally or it is locally needed with a simple CURL request. The end-result should always be downloaded.
 Instead of reuploading files you can sent the file URL(s)/file_id(s) for the next run request.
 A job might take longer if the service boots (cold) state; depending on service model this can take several minutes.
 You can cancel a job; for example if the user asks for.
+
+## Running
+- `run_service` blocks until the job finishes and streams progress meanwhile.
+- Parameter names come from get_service or search_services with ``expand`` including ``deployments.contract``. Do not guess them.
+- Cold starts happen. A job that sits at low progress for a minute is normal for large
+  models; it is not a failure.
+- On timeout you get `status: "running"` plus a `job_id`. Poll it with `get_job`.
 
 ## Validate
 
@@ -65,27 +86,24 @@ Jobs might fail, or the result of a job might not have the quality you expect.
 In this case adjust your plan and find similar services or alternatives.
 
 Best practices:
-- If you have vision capabilities use them
+- If you have vision capabilities use them. If you don't have them; consider using a VLM for validation.
+- Include validation steps into the plan.
 - Validate inbetween results
 - Validate final result; check if criterias have been met.
 
-If any validation fails; then enter Plan phase and try to find alternatives.
+If any validation fails:
+- If is structural problem that involves 
+
+Execution Problem Resolution Protocol 
 For plan changes that have a conceptual different solution path elocite to the user.
 State errors and problems.
 
-## Running
-
-- `run_service` blocks until the job finishes and streams progress meanwhile.
-- Parameter names come from get_service or search_services with ``expand`` including ``deployments.contract``. Do not guess them.
-- Cold starts happen. A job that sits at low progress for a minute is normal for large
-  models; it is not a failure.
-- On timeout you get `status: "running"` plus a `job_id`. Poll it with `get_job`.
 
 ## Files
 
 Every file result is a URL. The server does not streams bytes through itself, so:
 - Give the URL to the user, or download it with your own tools.
-- Results are temporary by default. Call `keep_file(file_id, keep=True)` when the user
+- Results are temporary by default. Call `update_file(file_id, clear_expires_at=True)` when the user
   wants to keep something online.
 - `get_file(job_id)` resolves what a run produced without listing everything and returns a bytestream if you prefer this.
 

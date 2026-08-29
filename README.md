@@ -70,7 +70,7 @@ Cursor HTTP:
 | Execution | `run_service`, `estimate_price` |
 | Jobs | `list_jobs`, `get_job`, `cancel_job` |
 | Projects | `list_projects`, `get_project`, `upsert_project`, `add_to_project` |
-| Files | `list_files`, `get_file`, `keep_file` |
+| Files | `list_files`, `get_file`, `get_storage_usage`, `update_file`, `delete_file` |
 
 Results that are files come back as URLs, never as bytes.
 

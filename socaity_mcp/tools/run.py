@@ -1,82 +1,29 @@
-"""Execution tools: run a service endpoint and estimate what it will cost."""
+"""Execution tools: run a service endpoint and estimate what it will cost.
+
+The blocking core lives in ``socaity.tools`` (``execute_service``); this module
+adds what only the MCP host owns: async progress relay via ``Context`` and the
+live-job registry that get_job / cancel_job read from.
+"""
 
 from __future__ import annotations
 
 import asyncio
-import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Optional
 
-import socaity
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
-from fastsdk import APISeex, FastClient
-from fastsdk.service_access import service_contract
+from socaity.tools.mcp import to_fastmcp
+from socaity.tools.registry import REGISTRY
+from socaity.tools.run import execute_service
 
 from socaity_mcp.auth import caller_api_key
 from socaity_mcp.running_jobs import running_jobs
 from socaity_mcp.settings import settings
 
-JOB_FLAGS = ("is_public", "expires_at")
 
-
-def _resolve_endpoint(client: FastClient, endpoint: Optional[str]):
-    """Pick the requested endpoint, or the service's first one when none was named."""
-    endpoints = service_contract(client.service).endpoints
-    if not endpoints:
-        raise ToolError(f"Service '{client.service.name or client.service.id}' exposes no endpoints.")
-    if endpoint is None:
-        return endpoints[0]
-
-    wanted = endpoint if endpoint.startswith("/") else f"/{endpoint}"
-    for candidate in endpoints:
-        if candidate.path == wanted:
-            return candidate
-    known = ", ".join(candidate.path for candidate in endpoints)
-    raise ToolError(f"Endpoint '{endpoint}' not found. This service exposes: {known}")
-
-
-def _call_params(endpoint, params: Optional[dict], flags: Dict[str, Any]) -> dict:
-    """Merge caller params with the job flags the endpoint actually accepts."""
-    call = dict(params or {})
-    accepted = {parameter.name for parameter in endpoint.parameters}
-    call.update({name: value for name, value in flags.items() if name in accepted})
-    return call
-
-
-def _collect_urls(value: Any, urls: List[str]) -> None:
-    if isinstance(value, dict):
-        url = value.get("url")
-        if isinstance(url, str) and url.startswith("http"):
-            urls.append(url)
-        for nested in value.values():
-            _collect_urls(nested, urls)
-    elif isinstance(value, list):
-        for item in value:
-            _collect_urls(item, urls)
-
-
-def _platform_job_id(job: APISeex) -> Optional[str]:
-    response = job.response
-    return getattr(response, "job_id", None) or getattr(response, "id", None)
-
-
-def _job_payload(job: APISeex, job_id: Optional[str], status: str) -> dict:
-    urls: List[str] = []
-    result = job.result if status == "finished" else None
-    _collect_urls(result, urls)
-    delay_s, execution_s = job.runtime_info
-    return {
-        "job_id": job_id,
-        "status": status,
-        "result": result,
-        "files": urls,
-        "queue_time_s": delay_s,
-        "execution_time_s": execution_s,
-    }
-
-
-def register(mcp: FastMCP, session: Callable) -> None:
+def register(mcp: FastMCP, session) -> None:
     """Register execution tools bound to a session factory."""
+    to_fastmcp(mcp, [REGISTRY["estimate_price"]], session=session)
 
     @mcp.tool
     async def run_service(
@@ -114,70 +61,36 @@ def register(mcp: FastMCP, session: Callable) -> None:
             status is "running" and the job_id is still valid for get_job and cancel_job.
         """
         api_key = caller_api_key()
-        deadline = time.monotonic() + (timeout_s or settings.job_timeout_s)
-        job_id: Optional[str] = None
+        loop = asyncio.get_running_loop()
+        started: dict = {}
 
-        with session():
-            client = await asyncio.to_thread(socaity.connect, service)
-            target = _resolve_endpoint(client, endpoint)
-            await ctx.info(f"Running {client.service.name or client.service.id}{target.path}")
-            job = client.submit_job(
-                target.path,
-                **_call_params(target, params, {"is_public": is_public, "expires_at": expires_at}),
+        def relay_progress(progress: float, message: str) -> None:
+            asyncio.run_coroutine_threadsafe(
+                ctx.report_progress(progress=progress, total=1.0, message=message), loop
             )
 
-            reported = -1.0
-            try:
-                while not job.is_terminal:
-                    if job_id is None:
-                        job_id = _platform_job_id(job)
-                        if job_id and api_key:
-                            running_jobs.add(job_id, job, api_key)
+        def register_job(job_id: str, job) -> None:
+            started["job_id"] = job_id
+            if api_key:
+                running_jobs.add(job_id, job, api_key)
 
-                    if job.progress != reported:
-                        reported = job.progress
-                        progress_message = job.task_progress.message if job.task_progress else str(job.task)
-                        await ctx.report_progress(progress=reported, total=1.0, message=progress_message)
-
-                    if time.monotonic() > deadline:
-                        return _job_payload(job, job_id, "running")
-
-                    await asyncio.sleep(settings.job_poll_interval_s)
-
-                job_id = job_id or _platform_job_id(job)
-                if job.error is not None:
-                    raise ToolError(f"Job failed: {job.error}")
-
-                await ctx.report_progress(progress=1.0, total=1.0, message="finished")
-                return _job_payload(job, job_id, "finished")
-            finally:
-                running_jobs.remove(job_id)
-
-    @mcp.tool
-    async def estimate_price(
-        service: str,
-        endpoint: Optional[str] = None,
-        params: Optional[dict] = None,
-    ) -> dict:
-        """Estimate price and runtime of a job before running it.
-
-        Use this when the user asks what something costs, or before a batch that would be
-        expensive to get wrong. Estimates are based on historical runs of the endpoint,
-        so they are indicative rather than a quote.
-
-        Args:
-            service: Service id, name or "owner/service".
-            endpoint: Endpoint path. Defaults to the service's first endpoint.
-            params: The arguments you intend to pass to run_service. Input size moves the
-                estimate, so pass the real ones.
-
-        Returns:
-            Estimated cost, currency and runtime for the endpoint.
-        """
-        with session():
-            client = await asyncio.to_thread(socaity.connect, service)
-            target = _resolve_endpoint(client, endpoint)
-            estimate = await asyncio.to_thread(lambda: client.estimate(target.path, **(params or {})))
-        if estimate is None:
-            raise ToolError(f"No estimate available for {service}{target.path}.")
-        return estimate.model_dump(mode="json")
+        await ctx.info(f"Running {service}")
+        try:
+            # to_thread copies the current context, so the session bind reaches the core.
+            with session():
+                return await asyncio.to_thread(
+                    execute_service,
+                    service,
+                    endpoint=endpoint,
+                    params=params,
+                    is_public=is_public,
+                    expires_at=expires_at,
+                    timeout_s=timeout_s or settings.job_timeout_s,
+                    poll_interval_s=settings.job_poll_interval_s,
+                    on_progress=relay_progress,
+                    on_job_start=register_job,
+                )
+        except (ValueError, RuntimeError) as error:
+            raise ToolError(str(error)) from error
+        finally:
+            running_jobs.remove(started.get("job_id"))

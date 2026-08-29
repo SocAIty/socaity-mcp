@@ -7,12 +7,13 @@ from typing import Callable, Optional
 import socaity
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from socaity.tools.mcp import to_fastmcp
+from socaity.tools.json import dump_entity, page
+from socaity.tools.registry import REGISTRY
+from socaity_cli.clients.jobs import JOB_DETAIL_EXPAND
 
 from socaity_mcp.auth import caller_api_key
 from socaity_mcp.running_jobs import running_jobs
-from socaity_mcp.serialize import job_summary, page
-
-JOB_EXPAND = ["files", "billing", "data"]
 
 
 def register(mcp: FastMCP, session: Callable) -> None:
@@ -48,12 +49,12 @@ def register(mcp: FastMCP, session: Callable) -> None:
             jobs = socaity.list_jobs(
                 q=query,
                 filters=filters or None,
-                expand=JOB_EXPAND,
+                expand=JOB_DETAIL_EXPAND,
                 visibility="user",
                 limit=limit,
                 offset=offset,
             )
-        return page([job_summary(job) for job in jobs], limit, offset)
+        return page([dump_entity(job) for job in jobs], limit, offset)
 
     @mcp.tool
     def get_job(job_id: str) -> dict:
@@ -75,11 +76,14 @@ def register(mcp: FastMCP, session: Callable) -> None:
             message = live.task_progress.message if live.task_progress else str(live.task)
             return {"id": job_id, "status": "PROCESSING", "progress": live.progress, "message": message}
 
-        with session():
-            job = socaity.get_job(job_id, expand=JOB_EXPAND)
-        if job is None:
+        try:
+            with session():
+                row = REGISTRY["get_job"](job_id)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        if row is None:
             raise ToolError(f"Job '{job_id}' not found, or not visible to this account.")
-        return job_summary(job)
+        return row
 
     @mcp.tool
     def cancel_job(job_id: str) -> dict:

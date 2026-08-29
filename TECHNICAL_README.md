@@ -14,8 +14,8 @@ agent host --MCP--> socaity_mcp.tools --> socaity SDK --> backend (/v1/*) + infe
 | `resources/` | Markdown guides as MCP `FileResource`s; `about.md` is loaded as FastMCP `instructions` |
 | `auth.py` | Key verification and per-call session binding |
 | `settings.py` | Environment configuration, read once at import |
-| `categories.py` | Category id/name mapping, cached per process |
-| `serialize.py` | Compact entity views for agents |
+| `registry.py` | Agent tool registry; binds CLI mixin methods via ``_tool`` |
+| `json.py` | ``dump_entity`` / ``page`` helpers for MCP list envelopes |
 | `running_jobs.py` | Registry of jobs this process is executing |
 | `tools/` | One module per tool group: catalog, run, jobs, projects, files |
 ## Credential isolation

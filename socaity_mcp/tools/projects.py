@@ -8,7 +8,7 @@ import socaity
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
-from socaity_mcp.serialize import job_summary, page, project_summary
+from socaity.tools.json import dump_entity, page
 
 
 def register(mcp: FastMCP, session: Callable) -> None:
@@ -30,7 +30,7 @@ def register(mcp: FastMCP, session: Callable) -> None:
         """
         with session():
             projects = socaity.list_projects(limit=limit, offset=offset)
-        return page([project_summary(project) for project in projects], limit, offset)
+        return page([dump_entity(project) for project in projects], limit, offset)
 
     @mcp.tool
     def get_project(project_id: str) -> dict:
@@ -46,7 +46,7 @@ def register(mcp: FastMCP, session: Callable) -> None:
             project = socaity.get_project(project_id, expand=["jobs"])
         if project is None:
             raise ToolError(f"Project '{project_id}' not found, or not visible to this account.")
-        return {**project_summary(project), "jobs": [job_summary(job) for job in project.jobs]}
+        return {**dump_entity(project), "jobs": [dump_entity(job) for job in project.jobs]}
 
     @mcp.tool
     def upsert_project(

@@ -22,7 +22,7 @@ from socaity_mcp.auth import (
 )
 
 from socaity_mcp.settings import settings
-from socaity_mcp.tools import catalog, files, jobs, projects, run, resources
+from socaity_mcp.tools import catalog, files, jobs, projects, resources, run, workflows
 
 MCP_PATH = "/mcp"
 INSTRUCTIONS = (Path(__file__).resolve().parent / "resources" / "about.md").read_text(encoding="utf-8")
@@ -52,6 +52,7 @@ def create_server(*, require_auth: bool = True) -> FastMCP:
     )
     catalog.register(mcp, required_session)
     run.register(mcp, required_session)
+    workflows.register(mcp, required_session)
     jobs.register(mcp, required_session)
     projects.register(mcp, required_session)
     files.register(mcp, required_session)
