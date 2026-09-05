@@ -15,14 +15,15 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.auth.providers.supabase import SupabaseProvider
 
+from socaity.integrations.fastmcp import to_fastmcp
+from socaity.integrations.policy import iter_tool_methods
 from socaity_mcp.auth import (
     ChainedTokenVerifier,
     SocaityApiKeyVerifier,
     required_session,
 )
-
+from socaity_mcp.guides import register as register_guides
 from socaity_mcp.settings import settings
-from socaity_mcp.tools import catalog, files, jobs, projects, resources, run, workflows
 
 MCP_PATH = "/mcp"
 INSTRUCTIONS = (Path(__file__).resolve().parent / "resources" / "about.md").read_text(encoding="utf-8")
@@ -50,13 +51,8 @@ def create_server(*, require_auth: bool = True) -> FastMCP:
         auth=_auth() if require_auth else None,
         list_page_size=settings.list_page_size,
     )
-    catalog.register(mcp, required_session)
-    run.register(mcp, required_session)
-    workflows.register(mcp, required_session)
-    jobs.register(mcp, required_session)
-    projects.register(mcp, required_session)
-    files.register(mcp, required_session)
-    resources.register(mcp)
+    to_fastmcp(mcp, iter_tool_methods(), session=required_session)
+    register_guides(mcp)
     return mcp
 
 

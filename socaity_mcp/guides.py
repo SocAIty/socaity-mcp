@@ -8,9 +8,8 @@ from fastmcp import FastMCP
 from fastmcp.resources import FileResource
 from mcp.types import Annotations
 
-RESOURCES_DIR = Path(__file__).resolve().parent
+RESOURCES_DIR = Path(__file__).resolve().parent / "resources"
 
-# name -> metadata for MCP list/read. Content lives in ``{name}.md``.
 RESOURCE_SPECS: dict[str, dict] = {
     "readme": {
         "title": "Platform playbook",

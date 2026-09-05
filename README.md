@@ -66,11 +66,11 @@ Cursor HTTP:
 
 | Group | Tools |
 | ----- | ----- |
-| Discovery | `search_services`, `get_service`, `search_models`, `list_categories` |
+| Discovery | `query_services`, `get_service`, `query_models`, `query_categories` |
 | Execution | `run_service`, `estimate_price` |
-| Jobs | `list_jobs`, `get_job`, `cancel_job` |
-| Projects | `list_projects`, `get_project`, `upsert_project`, `add_to_project` |
-| Files | `list_files`, `get_file`, `get_storage_usage`, `update_file`, `delete_file` |
+| Jobs | `query_jobs`, `get_job`, `cancel_job` |
+| Projects | `query_projects`, `get_project`, `upsert_project`, `add_to_project` |
+| Files | `query_files`, `get_file`, `get_storage_usage`, `update_file`, `delete_file` |
 
 Results that are files come back as URLs, never as bytes.
 

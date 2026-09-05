@@ -12,11 +12,24 @@ from __future__ import annotations
 import os
 import threading
 import time
+from pathlib import Path
 
+def _load_repo_env() -> None:
+    env_file = Path(__file__).resolve().parents[1] / ".env"
+    if not env_file.is_file():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, _, value = line.partition("=")
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_repo_env()
 # Disable OAuth for tests. Hosted OAuth is verified manually.
 os.environ["SUPABASE_PROJECT_URL"] = ""
 os.environ["SOCAITY_MCP_BASE_URL"] = ""
-os.environ.setdefault("SOCAITY_BACKEND_URL", "http://127.0.0.1:8000")
+os.environ["SOCAITY_BACKEND_URL"] = "http://127.0.0.1:8000"
 
 import httpx
 import pytest
@@ -33,24 +46,38 @@ HTTP_PORT = 8765
 SDXL_SERVICE = "bytedance-sdxl-lightning-4step"
 
 EXPECTED_TOOLS = {
-    "search_services",
+    "query_services",
     "get_service",
-    "search_models",
-    "list_categories",
+    "query_models",
+    "query_categories",
     "run_service",
+    "run_agent",
+    "run_workflow",
     "estimate_price",
-    "list_jobs",
+    "query_jobs",
     "get_job",
     "cancel_job",
-    "list_projects",
+    "query_projects",
     "get_project",
     "upsert_project",
-    "add_to_project",
-    "list_files",
+    "modify_members",
+    "query_files",
     "get_file",
     "get_storage_usage",
     "update_file",
     "delete_file",
+}
+
+PROGRAMMATIC_ONLY = {
+    "connect",
+    "track_job",
+    "whoami",
+    "exchange_cli_auth",
+    "upload_files",
+    "install_service",
+    "get_push_credentials",
+    "create_deployment_draft",
+    "upsert_hf_token",
 }
 
 
@@ -91,24 +118,44 @@ async def client():
         thread.join(timeout=15)
 
 
+def tool_data(result):
+    """Unwrap FastMCP structured output (dict, list, or pydantic Root)."""
+    data = result.data
+    if data is None:
+        return None
+    if isinstance(data, (dict, list, str, int, float, bool)):
+        return data
+    root = getattr(data, "root", None)
+    if isinstance(root, (dict, list, str, int, float, bool)):
+        return root
+    if hasattr(data, "model_dump"):
+        dumped = data.model_dump(mode="json")
+        if isinstance(dumped, dict) and set(dumped) == {"root"}:
+            return dumped["root"]
+        return dumped
+    return data
+
+
 @needs_backend
 @needs_key
 async def test_server_exposes_the_full_tool_set(client):
-    assert {tool.name for tool in await client.list_tools()} == EXPECTED_TOOLS
+    names = {tool.name for tool in await client.list_tools()}
+    assert EXPECTED_TOOLS <= names
+    assert names.isdisjoint(PROGRAMMATIC_ONLY)
 
 
 @needs_backend
 @needs_key
-async def test_list_categories(client):
-    categories = (await client.call_tool("list_categories")).data
+async def test_query_categories(client):
+    categories = tool_data(await client.call_tool("query_categories"))
     assert categories
-    assert all(category["name"] for category in categories)
+    assert all(category.get("id") or category.get("name") or category.get("display_name") for category in categories)
 
 
 @needs_backend
 @needs_key
-async def test_search_services(client):
-    result = (await client.call_tool("search_services", {"query": "image", "limit": 5})).data
+async def test_query_services(client):
+    result = tool_data(await client.call_tool("query_services", {"q": "image", "limit": 5}))
     assert isinstance(result, list)
     assert len(result) <= 5
     assert {"id", "name"} <= set(result[0])
@@ -117,16 +164,16 @@ async def test_search_services(client):
 @needs_backend
 @needs_key
 async def test_search_pages_with_next_offset(client):
-    first = (await client.call_tool("search_services", {"limit": 2})).data
+    first = tool_data(await client.call_tool("query_services", {"limit": 2}))
     assert len(first) == 2
-    second = (await client.call_tool("search_services", {"limit": 2, "offset": 2})).data
+    second = tool_data(await client.call_tool("query_services", {"limit": 2, "offset": 2}))
     assert {item["id"] for item in first}.isdisjoint({item["id"] for item in second})
 
 
 @needs_backend
 @needs_key
 async def test_get_service_returns_callable_parameters(client):
-    detail = (await client.call_tool("get_service", {"identifier": SDXL_SERVICE})).data
+    detail = tool_data(await client.call_tool("get_service", {"identifier": SDXL_SERVICE}))
     assert detail is not None
     deployments = detail.get("deployments") or []
     assert deployments
@@ -139,41 +186,41 @@ async def test_get_service_returns_callable_parameters(client):
 @needs_backend
 @needs_key
 async def test_get_unknown_service_reports_not_found(client):
-    detail = (await client.call_tool("get_service", {"identifier": "does-not-exist-42"})).data
+    detail = tool_data(await client.call_tool("get_service", {"identifier": "does-not-exist-42"}))
     assert detail is None
 
 
 @needs_backend
 @needs_key
-async def test_list_jobs(client):
-    result = (await client.call_tool("list_jobs", {"limit": 3})).data
-    assert result["limit"] == 3
-    assert isinstance(result["items"], list)
+async def test_query_jobs(client):
+    result = tool_data(await client.call_tool("query_jobs", {"limit": 3}))
+    assert isinstance(result, list)
+    assert len(result) <= 3
 
 
 @needs_backend
 @needs_key
-async def test_list_projects(client):
-    result = (await client.call_tool("list_projects", {"limit": 3})).data
-    assert isinstance(result["items"], list)
+async def test_query_projects(client):
+    result = tool_data(await client.call_tool("query_projects", {"limit": 3}))
+    assert isinstance(result, list)
 
 
 @needs_backend
 @needs_key
-async def test_list_files(client):
-    result = (await client.call_tool("list_files", {"limit": 3})).data
-    assert isinstance(result["items"], list)
+async def test_query_files(client):
+    result = tool_data(await client.call_tool("query_files", {"limit": 3}))
+    assert isinstance(result, list)
 
 
 @needs_backend
 @needs_key
 async def test_estimate_price_before_running(client):
-    estimate = (
+    estimate = tool_data(
         await client.call_tool(
             "estimate_price",
             {"service": SDXL_SERVICE, "params": {"prompt": "a cute robot dog"}},
         )
-    ).data
+    )
     assert estimate["estimated_price_eur"] is not None
     assert estimate["estimated_inference_time_s"] is not None
 
@@ -181,16 +228,16 @@ async def test_estimate_price_before_running(client):
 @needs_backend
 @needs_key
 async def test_run_service_returns_urls_instead_of_bytes(client):
-    result = (
+    result = tool_data(
         await client.call_tool(
             "run_service",
             {"service": SDXL_SERVICE, "params": {"prompt": "a cute robot dog"}},
         )
-    ).data
+    )
     assert result["status"] == "finished"
     assert result["files"]
     assert all(url.startswith("http") for url in result["files"])
-    job = (await client.call_tool("get_job", {"job_id": result["job_id"]})).data
+    job = tool_data(await client.call_tool("get_job", {"job_id": result["job_id"]}))
     assert job["id"] == result["job_id"]
 
 

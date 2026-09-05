@@ -4,21 +4,23 @@ Every tool call runs against exactly one credential, bound to a ``socaity.Sessio
 for the duration of the call.
 
 HTTP: the bearer FastMCP already verified (``sk_``/``tk_``, or a Supabase JWT
-exchanged for a ``tk_`` via ``/v1/cli-auth/exchange``).
+exchanged for a ``tk_`` via ``exchange_cli_auth``).
 stdio / in-memory: ``settings.test_socaity_api_key`` (no HTTP headers).
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Dict, Optional, Tuple
 
-import httpx
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from socaity import Session, use_session
+from socaity_cli import SocaityBackendClient
+from socaity_cli.errors import BackendApiError, BackendTransportError
 
 from socaity_mcp.settings import settings
 
@@ -30,8 +32,12 @@ _MISSING_CREDENTIALS = (
 )
 
 
+def _backend(api_key: str, backend_url: Optional[str] = None) -> SocaityBackendClient:
+    return SocaityBackendClient(backend_url=backend_url or settings.backend_url, api_key=api_key)
+
+
 class SocaityApiKeyVerifier(TokenVerifier):
-    """Verify socaity API keys against ``GET /v1/profile/whoami``.
+    """Verify socaity API keys against ``whoami``.
 
     Platform keys are opaque, so there is nothing to check locally: the backend owns
     the answer. Verified keys are cached for a short TTL because an agent fires many
@@ -69,17 +75,10 @@ class SocaityApiKeyVerifier(TokenVerifier):
 
     async def _whoami(self, token: str) -> Optional[dict]:
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                response = await client.get(
-                    f"{self.backend_url}/v1/profile/whoami",
-                    headers={"Authorization": f"Bearer {token}"},
-                )
-        except httpx.HTTPError:
+            identity = await asyncio.to_thread(_backend(token, self.backend_url).whoami)
+        except (BackendApiError, BackendTransportError):
             return None
-        if response.status_code != 200:
-            return None
-        identity = response.json()
-        return identity if identity.get("user_id") else None
+        return identity if identity and identity.get("user_id") else None
 
 
 class ChainedTokenVerifier(TokenVerifier):
@@ -95,8 +94,6 @@ class ChainedTokenVerifier(TokenVerifier):
         super().__init__()
         self._api_keys = SocaityApiKeyVerifier()
         self._jwt = jwt_verifier
-        # user_id -> (valid_until_monotonic, tk_ key); minting is a backend write,
-        # so one key is reused per subject for agent_key_cache_ttl_s.
         self._agent_keys: Dict[str, Tuple[float, str]] = {}
 
     async def verify_token(self, token: str) -> Optional[AccessToken]:
@@ -118,16 +115,10 @@ class ChainedTokenVerifier(TokenVerifier):
             return cached[1]
 
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                response = await client.post(
-                    f"{settings.backend_url.rstrip('/')}/v1/cli-auth/exchange",
-                    headers={"Authorization": f"Bearer {jwt}"},
-                )
-        except httpx.HTTPError:
+            payload = await asyncio.to_thread(_backend(jwt).exchange_cli_auth)
+        except (BackendApiError, BackendTransportError):
             return None
-        if response.status_code != 200:
-            return None
-        api_key = response.json().get("api_key")
+        api_key = (payload or {}).get("api_key")
         if not api_key:
             return None
         self._agent_keys[subject] = (time.monotonic() + settings.agent_key_cache_ttl_s, api_key)
@@ -148,11 +139,7 @@ def caller_api_key() -> Optional[str]:
 
 
 def _session(api_key: str) -> Session:
-    """Session that reports file results as URLs instead of downloading them.
-
-    An agent host forwards URLs to its own client; materializing the bytes here would
-    move every result twice over the network for no one's benefit.
-    """
+    """Session that reports file results as URLs instead of downloading them."""
     return Session(api_key=api_key, backend_url=settings.backend_url, materialize_media=False)
 
 

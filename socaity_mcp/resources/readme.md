@@ -48,7 +48,7 @@ If it is a simple request like "generate image" that ist best done by an individ
 Repeat until you found 1 to 3 good plans for solving the intent.
 i. Develop different step by step solution ideas.
 ii. Search services that match best the intent. 
-- Use the tool list_services and simple query terms like "text to image"
+- Use the tool query_services and simple query terms like "text to image"
 - Use categories for capabilitiy based search
 - Get inspired and eventually adjust your plan.
 - Use the tool get_service for more information and to check-out individual endpoints.
@@ -75,7 +75,7 @@ You can cancel a job; for example if the user asks for.
 
 ## Running
 - `run_service` blocks until the job finishes and streams progress meanwhile.
-- Parameter names come from get_service or search_services with ``expand`` including ``deployments.contract``. Do not guess them.
+- Parameter names come from get_service or query_services with ``expand`` including ``deployments.contract``. Do not guess them.
 - Cold starts happen. A job that sits at low progress for a minute is normal for large
   models; it is not a failure.
 - On timeout you get `status: "running"` plus a `job_id`. Poll it with `get_job`.
