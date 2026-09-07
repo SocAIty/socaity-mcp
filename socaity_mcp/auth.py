@@ -18,7 +18,7 @@ from typing import Dict, Optional, Tuple
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
-from socaity import Session, use_session
+from socaity import Session
 from socaity_cli import SocaityBackendClient
 from socaity_cli.errors import BackendApiError, BackendTransportError
 
@@ -149,5 +149,5 @@ def required_session() -> Iterator[Session]:
     api_key = caller_api_key()
     if not api_key:
         raise ToolError(_MISSING_CREDENTIALS)
-    with use_session(_session(api_key)) as session:
+    with _session(api_key) as session:
         yield session
