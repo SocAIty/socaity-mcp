@@ -158,7 +158,7 @@ async def test_query_services(client):
     result = tool_data(await client.call_tool("query_services", {"q": "image", "limit": 5}))
     assert isinstance(result, list)
     assert len(result) <= 5
-    assert {"id", "name"} <= set(result[0])
+    assert {"id", "slug"} <= set(result[0])
 
 
 @needs_backend
@@ -175,9 +175,9 @@ async def test_search_pages_with_next_offset(client):
 async def test_get_service_returns_callable_parameters(client):
     detail = tool_data(await client.call_tool("get_service", {"identifier": SDXL_SERVICE}))
     assert detail is not None
-    deployments = detail.get("deployments") or []
-    assert deployments
-    contract = deployments[0].get("contract") or {}
+    details = detail.get("details") or []
+    assert details
+    contract = details[0].get("contract") or {}
     endpoints = contract.get("endpoints") or []
     assert endpoints
     assert any(parameter.get("name") == "prompt" for endpoint in endpoints for parameter in endpoint.get("parameters") or [])

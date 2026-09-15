@@ -75,11 +75,11 @@ catalog / auth / jobs          inference (model runs)
  (set on socaity-mcp)         (set on socaity_backend)
         |                              ^
         v                              |
- web backend /v1/sdk/install_service --+  embeds gateway URL in deployment.address
+ web backend /v1/sdk/install_service --+  embeds gateway URL in details[0].address
         |
    SocaityClient.connect -> fastSDK.submit_job -> POST {gateway URL}/...
 ```
 
-When `run_service` calls `SocaityClient.connect`, the SDK hits `POST /v1/sdk/install_service` on the web backend. The backend's `_gateway_deployment()` stamps each deployment with `{INFERENCE_BACKEND_URL}/services/v1/{deployment_id}` (see `socaity_backend/endpoints/sdk.py`). fastSDK then sends job traffic to that address. MCP never reads `INFERENCE_BACKEND_URL` itself.
+When `run_service` calls `SocaityClient.connect`, the SDK hits `POST /v1/sdk/install_service` on the web backend. The backend returns a `Service` with exactly one `details` binding whose address is `{INFERENCE_BACKEND_URL}/services/v1/{details_id}` (see `socaity_backend/endpoints/sdk.py`). fastSDK then sends job traffic to that address. MCP never reads `INFERENCE_BACKEND_URL` itself.
 
 For a test MCP deploy to stay off production inference, set `SOCAITY_BACKEND_URL` to the test web backend and ensure that backend's container has `INFERENCE_BACKEND_URL` pointing at the test inference gateway. See `.env.example` for all variables.

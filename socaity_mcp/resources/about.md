@@ -9,7 +9,7 @@ Running a service spawns a job that is managed by the platform.
 Data model:
 An AIModel is passive metadata describing model architecture, weight artifacts, parameter counts, capabilities, licenses, and benchmark scores. It contains no runtime address, execution logic, or infrastructure bindings, making direct execution impossible.
 An Endpoint is a machine-readable API contract (path, method, parameters, responses, standard_schema). It specifies the request-response payload schema and transport interface for interacting with deployed code.
-An AIService is the aggregate catalog root. It encapsulates deployments, billing configurations, endpoints, and associated underlying AIModel entities. Calling a service endpoint provisions compute, routes payloads to the serving container, and spawns a platform Job.
+A Service is the aggregate catalog root. Its `kind` is compute, connector (a third-party HTTP API such as GitHub) or agent. It encapsulates runtime bindings (`details[]`: address, contract, pricing SKU, optional hosting `deployment`), billing configuration, endpoints, and associated underlying AIModel entities. `details[0].id` is the `details_id` that pins a run or workflow node to one binding. Calling a service endpoint provisions compute, routes payloads to the serving container, and spawns a platform Job.
 
 Socaity enables you to go from intent to demo to production ready agents & services, software. Run your Busines logic we run the whole infrastructure iceberg.
 

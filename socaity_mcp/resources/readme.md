@@ -75,7 +75,7 @@ You can cancel a job; for example if the user asks for.
 
 ## Running
 - `run_service` blocks until the job finishes and streams progress meanwhile.
-- Parameter names come from get_service or query_services with ``expand`` including ``deployments.contract``. Do not guess them.
+- Parameter names come from get_service or query_services with ``expand`` including ``details.contract``. Do not guess them.
 - Cold starts happen. A job that sits at low progress for a minute is normal for large
   models; it is not a failure.
 - On timeout you get `status: "running"` plus a `job_id`. Poll it with `get_job`.
