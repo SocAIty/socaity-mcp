@@ -19,7 +19,7 @@ agent host --MCP--> to_fastmcp(SocaityClient methods) --> SocaityClient --> CLI 
 | `auth.py` | Key verification (`whoami`) and per-call session binding |
 | `settings.py` | Environment configuration, read once at import |
 
-Tool eligibility is the SDK function-identity policy. Credential, install, and
+Tool eligibility is the SDK function-identity policy. Credential and
 APIPod administration methods are not tools. Destructive methods carry FastMCP
 `destructiveHint` annotations. External MCP clients own approval behavior;
 backend auth remains authoritative.
@@ -46,7 +46,7 @@ Sessions are created with `materialize_media=False`, which makes fastSDK's respo
 
 ## Job control
 
-`run_service` / `run_agent` / `run_workflow` return `APISeex`. The binder waits for the terminal event and serializes the result. Progress is observed through `APISeex.subscribe` and is not a process-local job registry. `cancel_job` reattaches with `track_job` and calls `APISeex.cancel`. The platform record is the source of truth.
+`run` returns `APISeex`. The binder waits for the terminal event and serializes the result. Progress is observed through `APISeex.subscribe` and is not a process-local job registry. `cancel_job` reattaches with `track_job` and calls `APISeex.cancel`. The platform record is the source of truth.
 
 ## Tests
 
@@ -71,15 +71,14 @@ Two backends exist in the stack. socaity-mcp only needs an env var for the first
 catalog / auth / jobs          inference (model runs)
         |                              ^
         v                              |
- SOCAITY_BACKEND_URL          INFERENCE_BACKEND_URL
- (set on socaity-mcp)         (set on socaity_backend)
-        |                              ^
-        v                              |
- web backend /v1/sdk/install_service --+  embeds gateway URL in details[0].address
+ SOCAITY_BACKEND_URL          APIPOD_GATE_URL
+ (set on socaity-mcp / SDK)   (SDK / backend env)
         |
-   SocaityClient.connect -> fastSDK.submit_job -> POST {gateway URL}/...
+   SocaityClient.get_service + connect
+        |
+   POST {gate}/services/v1/{slug}/{path}?details_id=
 ```
 
-When `run_service` calls `SocaityClient.connect`, the SDK hits `POST /v1/sdk/install_service` on the web backend. The backend returns a `Service` with exactly one `details` binding whose address is `{INFERENCE_BACKEND_URL}/services/v1/{details_id}` (see `socaity_backend/endpoints/sdk.py`). fastSDK then sends job traffic to that address. MCP never reads `INFERENCE_BACKEND_URL` itself.
+`SocaityClient.connect` loads the catalog row and retargets the binding to `{APIPOD_GATE_URL}/services/v1/{slug}`. MCP never reads the gate URL itself.
 
 For a test MCP deploy to stay off production inference, set `SOCAITY_BACKEND_URL` to the test web backend and ensure that backend's container has `INFERENCE_BACKEND_URL` pointing at the test inference gateway. See `.env.example` for all variables.

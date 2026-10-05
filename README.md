@@ -67,7 +67,7 @@ Cursor HTTP:
 | Group | Tools |
 | ----- | ----- |
 | Discovery | `query_services`, `get_service`, `query_models`, `query_categories` |
-| Execution | `run_service`, `estimate_price` |
+| Execution | `run`, `estimate_price` |
 | Jobs | `query_jobs`, `get_job`, `cancel_job` |
 | Projects | `query_projects`, `get_project`, `upsert_project`, `add_to_project` |
 | Files | `query_files`, `get_file`, `get_storage_usage`, `update_file`, `delete_file` |
@@ -95,7 +95,7 @@ Server `instructions` come from `resources/about.md` (About plus short URI point
 | `SOCAITY_MCP_TOKEN_CACHE_TTL_S` | Verified-key cache TTL |
 | `SOCAITY_MCP_LIST_PAGE_SIZE` | Default list page size |
 | `SOCAITY_MCP_JOB_POLL_INTERVAL_S` | Poll interval while a job runs |
-| `SOCAITY_MCP_JOB_TIMEOUT_S` | `run_service` wait limit |
+| `SOCAITY_MCP_JOB_TIMEOUT_S` | `run` wait limit |
 
 ## Development
 

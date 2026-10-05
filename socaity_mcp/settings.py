@@ -42,7 +42,7 @@ class Settings:
             server revalidates it against the backend.
         list_page_size: Page size for MCP list operations (tools, resources).
         job_poll_interval_s: Delay between progress samples of a running job.
-        job_timeout_s: Hard limit for a single ``run_service`` call.
+        job_timeout_s: Hard limit for a single ``run`` call.
         supabase_project_url: Supabase project acting as the OAuth authorization
             server. Defaults to the test project; set explicitly on prod.
             OAuth stays disabled when set to an empty string.

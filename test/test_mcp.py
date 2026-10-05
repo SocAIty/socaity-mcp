@@ -50,9 +50,7 @@ EXPECTED_TOOLS = {
     "get_service",
     "query_models",
     "query_categories",
-    "run_service",
-    "run_agent",
-    "run_workflow",
+    "run",
     "estimate_price",
     "query_jobs",
     "get_job",
@@ -74,7 +72,6 @@ PROGRAMMATIC_ONLY = {
     "whoami",
     "exchange_cli_auth",
     "upload_files",
-    "install_service",
     "get_push_credentials",
     "create_deployment_draft",
     "upsert_hf_token",
@@ -227,11 +224,11 @@ async def test_estimate_price_before_running(client):
 
 @needs_backend
 @needs_key
-async def test_run_service_returns_urls_instead_of_bytes(client):
+async def test_run_returns_urls_instead_of_bytes(client):
     result = tool_data(
         await client.call_tool(
-            "run_service",
-            {"service": SDXL_SERVICE, "params": {"prompt": "a cute robot dog"}},
+            "run",
+            {"target": SDXL_SERVICE, "params": {"prompt": "a cute robot dog"}},
         )
     )
     assert result["status"] == "finished"
@@ -243,9 +240,9 @@ async def test_run_service_returns_urls_instead_of_bytes(client):
 
 @needs_backend
 @needs_key
-async def test_run_service_rejects_an_unknown_endpoint(client):
+async def test_run_rejects_an_unknown_endpoint(client):
     with pytest.raises(ToolError, match="not found"):
-        await client.call_tool("run_service", {"service": SDXL_SERVICE, "endpoint": "/nope"})
+        await client.call_tool("run", {"target": f"{SDXL_SERVICE}/nope"})
 
 
 async def test_verifier_ignores_tokens_that_are_not_socaity_keys():
