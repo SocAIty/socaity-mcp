@@ -76,7 +76,7 @@ catalog / auth / jobs          inference (model runs)
         |
    SocaityClient.get_service + connect
         |
-   POST {gate}/services/v1/{slug}/{path}?details_id=
+   POST {gate}/services/v1/{slug}/{operation-key}?details_id=
 ```
 
 `SocaityClient.connect` loads the catalog row and retargets the binding to `{APIPOD_GATE_URL}/services/v1/{slug}`. MCP never reads the gate URL itself.

@@ -14,7 +14,7 @@ license = { text = "MIT" }
 readme = "README.md"
 dependencies = [
     "fastmcp==4.0.0b1",
-    "httpx",
+    "httpx2>=2.9",
     "socaity>=0.2.0",
     "uvicorn",
 ]

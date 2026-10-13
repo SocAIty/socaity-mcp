@@ -75,6 +75,7 @@ You can cancel a job; for example if the user asks for.
 
 ## Running
 - `run` blocks until the job finishes and streams progress meanwhile.
+- Call a catalog operation by its operation key: `POST /services/v1/{service-slug}/{operation-key}`. `run` takes `{slug_or_id}/{operation_key}`.
 - Parameter names come from get_service or query_services with ``expand`` including ``details.contract``. Do not guess them.
 - Cold starts happen. A job that sits at low progress for a minute is normal for large
   models; it is not a failure.

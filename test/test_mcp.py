@@ -31,7 +31,7 @@ os.environ["SUPABASE_PROJECT_URL"] = ""
 os.environ["SOCAITY_MCP_BASE_URL"] = ""
 os.environ["SOCAITY_BACKEND_URL"] = "http://127.0.0.1:8000"
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 from fastmcp import Client
@@ -80,8 +80,8 @@ PROGRAMMATIC_ONLY = {
 
 def _backend_ok() -> bool:
     try:
-        return httpx.get(f"{settings.backend_url.rstrip('/')}/v1/catalog/categories", timeout=5.0).status_code < 500
-    except httpx.HTTPError:
+        return httpx2.get(f"{settings.backend_url.rstrip('/')}/v1/catalog/categories", timeout=5.0).status_code < 500
+    except httpx2.HTTPError:
         return False
 
 
@@ -174,7 +174,9 @@ async def test_get_service_returns_callable_parameters(client):
     assert detail is not None
     details = detail.get("details") or []
     assert details
-    contract = details[0].get("contract") or {}
+    binding = details[0]
+    assert binding is not None, "service has no active details binding"
+    contract = binding.get("contract") or {}
     endpoints = contract.get("endpoints") or []
     assert endpoints
     assert any(parameter.get("name") == "prompt" for endpoint in endpoints for parameter in endpoint.get("parameters") or [])
