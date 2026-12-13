@@ -54,14 +54,16 @@ Sessions are created with `materialize_media=False`, which makes fastSDK's respo
 
 ## Deployment
 
-Scaleway serverless containers, same pattern as `socaity_backend`:
+Scaleway Serverless Containers. The platform API itself runs on the Kubernetes cluster. This server does not.
 
-| Branch | Workflow | Registry namespace | Container |
-| ------ | -------- | ------------------ | --------- |
-| `test` | `cd_test.yml` | `socaity-test` | `test-socaity-mcp` |
-| `main` | `cd_prod.yml` | `socaity-prod` | `prod-socaity-mcp` |
+| Branch | Workflow | GitHub environment | Registry namespace | Container |
+| ------ | -------- | ------------------ | ------------------ | --------- |
+| `test` | `cd_test.yml` | `test` | `socaity-test` | `test-socaity-mcp` |
+| `main` | `cd_prod.yml` | `prod` | `socaity-prod` | `prod-socaity-mcp` |
 
-The HTTP server listens on port **8080** at `/mcp`. Test and prod read `SOCAITY_BACKEND_URL` from their GitHub environment secrets (`test` / `prod`). The deploy job must declare the matching `environment` or environment-scoped secrets resolve empty.
+The HTTP server listens on port **8080** at `/mcp`. The deploy job must declare `environment: test` or `environment: prod`. In that environment the Scaleway credentials are `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, and `SCW_PROJECT_ID` (the same names the cluster rollout uses). `SCW_PROD_*` repository secrets are not visible there.
+
+Test reads `SOCAITY_BACKEND_URL` from the test environment. Prod sets `SOCAITY_BACKEND_URL=https://webapi.socaity.ai`, `SOCAITY_MCP_BASE_URL=https://mcp.socaity.ai`, and the prod Supabase project URL. Without `SOCAITY_MCP_BASE_URL`, OAuth metadata falls back to the test container hostname. The public name is a CNAME to the container `domain_name`, then a custom domain on that container. DNS is not created by the workflow.
 
 ### Platform vs inference routing
 
@@ -81,4 +83,4 @@ catalog / auth / jobs          inference (model runs)
 
 `SocaityClient.connect` loads the catalog row and retargets the binding to `{APIPOD_GATE_URL}/services/v1/{slug}`. MCP never reads the gate URL itself.
 
-For a test MCP deploy to stay off production inference, set `SOCAITY_BACKEND_URL` to the test web backend and ensure that backend's container has `INFERENCE_BACKEND_URL` pointing at the test inference gateway. See `.env.example` for all variables.
+For a test MCP deploy to stay off production inference, set `SOCAITY_BACKEND_URL` to the test web backend and ensure that backend deployment has `INFERENCE_BACKEND_URL` pointing at the test inference gateway. See `.env.example` for all variables.

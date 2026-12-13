@@ -10,10 +10,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SCW_PROD_ACCESS_KEY: ${{ secrets.SCW_PROD_ACCESS_KEY }}
-  SCW_PROD_SECRET_KEY: ${{ secrets.SCW_PROD_SECRET_KEY }}
-  SCW_PROD_PROJECT_ID: ${{ secrets.SCW_PROD_PROJECT_ID }}
-  SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
   SCW_DEFAULT_REGION: "fr-par"
   REGISTRY_NAME: "socaity-prod"
   IMAGE_NAME: "prod-socaity-mcp"
@@ -43,12 +39,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: prod
     env:
-      SCW_ACCESS_KEY: ${{ secrets.SCW_PROD_ACCESS_KEY }}
-      SCW_SECRET_KEY: ${{ secrets.SCW_PROD_SECRET_KEY }}
-      SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_PROD_PROJECT_ID }}
+      # Same secret names as the prod cluster rollout. SCW_PROD_* is the wrong context here.
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_PROJECT_ID }}
       SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
       SCW_DEFAULT_REGION: "fr-par"
       SOCAITY_BACKEND_URL: "https://webapi.socaity.ai"
+      SOCAITY_MCP_BASE_URL: "https://mcp.socaity.ai"
+      SUPABASE_PROJECT_URL: "https://wdhsgrvrntulyyvmmysp.supabase.co"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,8 +63,13 @@ jobs:
         run: |
           set -euo pipefail
 
+          if [ -z "${SCW_ACCESS_KEY:-}" ] || [ -z "${SCW_SECRET_KEY:-}" ] || [ -z "${SCW_DEFAULT_PROJECT_ID:-}" ]; then
+            echo "❌ Error: prod environment needs SCW_ACCESS_KEY, SCW_SECRET_KEY, and SCW_PROJECT_ID"
+            exit 1
+          fi
+
           if [ -z "${SOCAITY_BACKEND_URL:-}" ]; then
-            echo "❌ Error: SOCAITY_BACKEND_URL is not set (add it to the prod environment or repository secrets)"
+            echo "❌ Error: SOCAITY_BACKEND_URL is not set"
             exit 1
           fi
 
@@ -100,6 +104,8 @@ jobs:
               min-scale=1 \
               max-scale=5 \
               environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
+              environment-variables.SOCAITY_MCP_BASE_URL="${SOCAITY_MCP_BASE_URL}" \
+              environment-variables.SUPABASE_PROJECT_URL="${SUPABASE_PROJECT_URL}" \
               --wait \
               -o json | jq -r '.id')
           else
@@ -110,7 +116,10 @@ jobs:
               memory-limit-bytes=$MEMORY_LIMIT \
               min-scale=1 \
               environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
+              environment-variables.SOCAITY_MCP_BASE_URL="${SOCAITY_MCP_BASE_URL}" \
+              environment-variables.SUPABASE_PROJECT_URL="${SUPABASE_PROJECT_URL}" \
               --wait
           fi
 
           echo "✅ Container rollout complete. ID: $CONTAINER_ID"
+          scw container container get "$CONTAINER_ID" -o json | jq '{id,status,domain_name}'
