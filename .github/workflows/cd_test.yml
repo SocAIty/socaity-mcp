@@ -28,6 +28,7 @@ jobs:
       SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
       SCW_DEFAULT_REGION: "fr-par"
       SOCAITY_BACKEND_URL: ${{ secrets.SOCAITY_BACKEND_URL }}
+      SOCAITY_MCP_BASE_URL: "https://testsocaitymcp341619d7-test-socaity-mcp.functions.fnc.fr-par.scw.cloud"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -92,6 +93,7 @@ jobs:
               min-scale=1 \
               max-scale=5 \
               environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
+              environment-variables.SOCAITY_MCP_BASE_URL="${SOCAITY_MCP_BASE_URL}" \
               --wait \
               -o json | jq -r '.id')
           else
@@ -102,14 +104,14 @@ jobs:
               memory-limit-bytes=$MEMORY_LIMIT \
               min-scale=1 \
               environment-variables.SOCAITY_BACKEND_URL="${SOCAITY_BACKEND_URL}" \
+              environment-variables.SOCAITY_MCP_BASE_URL="${SOCAITY_MCP_BASE_URL}" \
               --wait
           fi
           echo "✅ Container rollout complete. ID: $CONTAINER_ID"
 
           # ChatGPT and other OAuth MCP clients need RFC 8414 metadata with dynamic client
           # registration, and JWKS keys to verify the issued JWTs. Fail the deploy otherwise.
-          DOMAIN=$(scw container container get "$CONTAINER_ID" -o json | jq -r '.domain_name')
-          METADATA=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "https://${DOMAIN}/.well-known/oauth-authorization-server")
+          METADATA=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "${SOCAITY_MCP_BASE_URL}/.well-known/oauth-authorization-server")
           if ! echo "$METADATA" | jq -e '.registration_endpoint' > /dev/null; then
             echo "❌ No registration_endpoint: enable OAuth Server and dynamic client registration in Supabase"
             exit 1
@@ -118,4 +120,4 @@ jobs:
             echo "❌ Empty JWKS: switch the Supabase project to asymmetric (ES256) JWT signing keys"
             exit 1
           fi
-          echo "✅ OAuth discovery, client registration and JWKS reachable on ${DOMAIN}"
+          echo "✅ OAuth discovery, client registration and JWKS reachable on ${SOCAITY_MCP_BASE_URL}"
