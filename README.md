@@ -1,107 +1,96 @@
 # socaity-mcp
 
-MCP server for the [socaity](https://www.socaity.ai) platform. It gives coding agents (Claude Code, Cursor, LangChain) the catalog, the run loop and the job history of socaity as tools, without an SDK in the agent process.
+Connect your coding agent (Cursor, Claude Code, LangChain) directly to the [Socaity](https://www.socaity.ai) platform for **reliable AI automation**.
+
+Your agent gets typed access to AI models, third-party connectors, versioned workflows, agents, schedules, and job observability through one hosted MCP endpoint. No SDK setup, no provider glue, no queue boilerplate.
 
 ```
-claude code / cursor / langchain  <->  socaity-mcp  <->  socaity backend + inference
+Cursor / Claude Code / LangChain  <->  https://mcp.socaity.ai/mcp  <->  Socaity platform + inference
 ```
 
-# Use local with claude code
+## What you get
 
-Run in claude:
+Most AI integrations stall between a working prompt and dependable production runs. `socaity-mcp` lets your agent handle the full execution loop safely:
 
-claude mcp add socaity --transport stdio `
-  --env TEST_SOCAITY_API_KEY=sk_... `
-  --env SOCAITY_BACKEND_URL=https://localhost:8000 `
-  -- A:\projects\socaity-mcp\venv\Scripts\python.exe -m socaity_mcp.server --transport stdio
+* **Predictable unit economics:** Estimate EUR cost and runtime with `estimate_price` or `estimate_workflow` before spending credits.
+* **Typed contracts, not guesswork:** Inspect exact input schemas and endpoints with `get_service` before calling `run`.
+* **Repeatable automation:** Save, version, fork, and schedule multi-step `Workflow` graphs, or delegate turns to catalog agents.
+* **Human-in-the-loop and vault security:** Credentials stay in the Socaity vault, never in prompts. Sensitive actions pause for approval via `resolve_interrupt`.
+* **Clean agent context:** Generated images, audio, video, and documents return as URLs and job IDs, never raw bytes.
 
+## Connect in 60 seconds
 
-## Install
+**Endpoint:** `https://mcp.socaity.ai/mcp` (Streamable HTTP)
+
+Authenticate with **OAuth** (interactive browser login) or a **Socaity API key** (`sk_...` from your account settings).
+
+### Claude Code
+
+Connect with OAuth (no static key required):
 
 ```bash
-pip install socaity-mcp
+claude mcp add --transport http socaity https://mcp.socaity.ai/mcp
 ```
 
-## Run
+Or pass an API key header for headless setups:
 
 ```bash
-# Local agent (Claude Code, Cursor stdio)
-python -m socaity_mcp.server --transport stdio
-
-# HTTP (local debug or hosted)
-python -m socaity_mcp.server --host 127.0.0.1 --port 8009
+claude mcp add --transport http socaity https://mcp.socaity.ai/mcp \
+  --header "Authorization: Bearer sk_..."
 ```
 
-HTTP mount is `/mcp`. Every HTTP request needs `Authorization: Bearer <socaity key>`.
-stdio uses `TEST_SOCAITY_API_KEY` from settings (debug only).
+### Cursor
 
-Cursor stdio:
+Add to `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 
 ```json
 {
   "mcpServers": {
     "socaity": {
-      "command": "python",
-      "args": ["-m", "socaity_mcp.server", "--transport", "stdio"],
-      "env": { "TEST_SOCAITY_API_KEY": "sk_..." }
+      "url": "https://mcp.socaity.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer sk_..."
+      }
     }
   }
 }
 ```
 
-Cursor HTTP:
+Omit `headers` if you prefer OAuth sign-in when Cursor prompts for authentication.
 
-```json
-{
-  "mcpServers": {
-    "socaity": {
-      "url": "http://127.0.0.1:8009/mcp",
-      "headers": { "Authorization": "Bearer sk_..." }
-    }
-  }
-}
-```
+## Example prompts
+
+Once connected, give your agent an outcome:
+
+* "Find the fastest text-to-image service on Socaity, estimate the price for 4 variants, run them, and save the URLs into a new project called `launch-assets`."
+* "Inspect my `invoice-parser` workflow, estimate one run, and schedule it to run every Monday at 08:00 UTC."
+* "Check my recent failed jobs, inspect the traces, and re-run the last step with updated inputs."
 
 ## Tools
 
-| Group | Tools |
-| ----- | ----- |
-| Discovery | `query_services`, `get_service`, `query_models`, `query_categories` |
-| Execution | `run`, `estimate_price` |
-| Jobs | `query_jobs`, `get_job`, `cancel_job` |
-| Projects | `query_projects`, `get_project`, `upsert_project`, `add_to_project` |
-| Files | `query_files`, `get_file`, `get_storage_usage`, `update_file`, `delete_file` |
-
-Results that are files come back as URLs, never as bytes.
+| Area | Tools |
+| --- | --- |
+| **Catalog & Pricing** | `query_services`, `get_service`, `query_models`, `get_model`, `query_categories`, `get_similar_services`, `get_stats`, `get_service_pricing`, `list_pricing_skus`, `delete_service` |
+| **Execution** | `estimate_price`, `estimate`, `run`, `run_agent`, `run_workflow`, `cancel_job` |
+| **Jobs** | `query_jobs`, `get_job`, `update_job`, `delete_job`, `refresh_job`, `update_social_metrics` |
+| **Workflows** | `query_workflows`, `get_workflow`, `upsert_workflow`, `patch_workflow_metadata`, `delete_workflow`, `publish_workflow`, `unpublish_workflow`, `revert_workflow`, `query_workflow_revisions`, `get_workflow_dependents`, `query_workflow_runs`, `get_workflow_run`, `estimate_workflow` |
+| **Agents** | `list_agents`, `get_agent`, `upsert_agent`, `fork_agent`, `delete_agent`, `publish_agent`, `unpublish_agent`, `get_agent_dependents` |
+| **Schedules** | `query_schedules`, `get_schedule`, `upsert_schedule`, `create_schedule`, `update_schedule`, `delete_schedule`, `preview_schedule`, `get_schedule_occurrences`, `query_schedule_calendar` |
+| **Approvals & Credentials** | `query_interrupts`, `get_interrupt`, `resolve_interrupt`, `list_credentials`, `get_credential`, `upsert_credential`, `delete_credential`, `validate_credential`, `list_credential_bindings`, `upsert_credential_binding`, `delete_credential_binding`, `list_authorization_preferences`, `upsert_authorization_preference`, `delete_authorization_preference`, `prepare_credentials`, `resolve_credentials`, `apply_credential_hit`, `disconnect_connector_credential` |
+| **Conversations** | `query_conversations`, `get_conversation`, `query_conversation_items`, `update_conversation`, `fork_conversation`, `expire_ghost_conversation`, `delete_conversation` |
+| **Projects & Files** | `query_projects`, `get_project`, `upsert_project`, `delete_project`, `modify_members`, `query_files`, `get_file`, `get_storage_usage`, `update_file`, `delete_file` |
 
 ## Resources
 
-Markdown guides the agent should read at the right workflow stage (listed via MCP `resources/list`):
+The server exposes markdown guides via `resources/list` so agents follow platform conventions before acting:
 
 | URI | Purpose |
-| --- | ------- |
-| `resource://readme` | Full playbook: get-started, planning, execution, files, projects |
-| `resource://ambiguity_resolution_protocol` | Scoring protocol when intent is underspecified |
-| `resource://plan_guide` | Workflow patterns and service chaining |
+| --- | --- |
+| `resource://readme` | Full playbook: planning, execution, validation, files, and projects |
+| `resource://ambiguity_resolution_protocol` | Scoring protocol when user intent is underspecified |
+| `resource://plan_guide` | Service-chaining and workflow patterns |
+| `resource://error_resolution_protocol` | What to do when a run fails or the result is wrong |
 
-Server `instructions` come from `resources/about.md` (About plus short URI pointers; 2048-char limit).
+## Contributing & self-hosting
 
-## Configuration
-
-| Variable | Purpose |
-| -------- | ------- |
-| `SOCAITY_BACKEND_URL` | Platform API (server) |
-| `TEST_SOCAITY_API_KEY` | Debug only: stdio / memory pytest; HTTP clients send Bearer instead |
-| `SOCAITY_MCP_TOKEN_CACHE_TTL_S` | Verified-key cache TTL |
-| `SOCAITY_MCP_LIST_PAGE_SIZE` | Default list page size |
-| `SOCAITY_MCP_JOB_POLL_INTERVAL_S` | Poll interval while a job runs |
-| `SOCAITY_MCP_JOB_TIMEOUT_S` | `run` wait limit |
-
-## Development
-
-```bash
-pip install -e .[dev]
-pytest
-```
-
-Tests live in `test/test_mcp.py`. Default `TRANSPORT = "memory"`. Set it to `"http"` to send the key as Bearer. OAuth login is manual (Claude Code), not in pytest.
+For `pip` installation, local `stdio`/HTTP server setup, environment variables, and running tests, see [CONTRIBUTING.md](CONTRIBUTING.md). For architecture and deployment details, see [TECHNICAL_README.md](TECHNICAL_README.md).

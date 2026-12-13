@@ -14,10 +14,18 @@
 
 # Offered tools
 
-1. Service catalog & job catalog tools
-2. User & platform management tools
--  used to get billing information
-3. Execution tools
+Tools are the public SDK methods. Use these groups:
+
+1. Catalog and pricing: `query_services`, `get_service`, `query_models`, `get_model`, `query_categories`, `estimate_price`, `estimate`, `get_service_pricing`.
+2. Execution: `run` for a catalog operation, `run_agent` for an agent, `run_workflow` for a saved workflow (`wf_`). `cancel_job` stops one.
+3. Jobs: `query_jobs`, `get_job`, `refresh_job`, `update_job`.
+4. Workflows: `query_workflows`, `get_workflow`, `upsert_workflow`, `publish_workflow`, `estimate_workflow`, `query_workflow_runs`, `get_workflow_run`.
+5. Agents: `list_agents`, `get_agent`, `upsert_agent`, `publish_agent`.
+6. Schedules: `query_schedules`, `upsert_schedule`, `preview_schedule`.
+7. Approvals: `query_interrupts`, `get_interrupt`, `resolve_interrupt`. A run that needs a credential or a human decision pauses as an interrupt.
+8. Projects and files: `upsert_project`, `modify_members`, `query_files`, `get_file`, `update_file`.
+
+Connector registration (`inspect_connector`, `register_connector`) is not a tool. It streams OAuth and a browser step. Use the CLI `socaity connector add` for that. `disconnect_connector_credential` is a tool.
 
 # Interpret the user intent & Ambiguity resolution protocol
 
@@ -65,7 +73,7 @@ During run: Assign the outputs to the project when running the task so that they
 Execute the plan(s).
 If there are jobs that can be done parallel execute them in parallel.
 If during execution ambiguities appear -> Ambiguity Resolution Protocol + Replan.
-If during execution other problems appear -> Execution Problem Resolution Protocol
+If during execution other problems appear, read resource://error_resolution_protocol.
 
 Results arrive as URLs, with metadata about the job, not as bytes. Download them on your side when the user wants
 the file locally or it is locally needed with a simple CURL request. The end-result should always be downloaded.
@@ -106,13 +114,13 @@ Every file result is a URL. The server does not streams bytes through itself, so
 - Give the URL to the user, or download it with your own tools.
 - Results are temporary by default. Call `update_file(file_id, clear_expires_at=True)` when the user
   wants to keep something online.
-- `get_file(job_id)` resolves what a run produced without listing everything and returns a bytestream if you prefer this.
+- `get_file(selector)` resolves one file by file id, job id, or storage URL. It returns metadata and `url`, not bytes.
 
 
 ## Grouping work
 
 When the user is working on a named thing, create a project with `upsert_project` and
-attach jobs with `add_to_project`. It is what makes the work findable later.
+attach jobs or files with `modify_members(project_id, job_ids, file_ids)`. It is what makes the work findable later.
 
 
 

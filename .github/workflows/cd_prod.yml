@@ -79,8 +79,9 @@ jobs:
             exit 1
           fi
 
-          MEMORY_LIMIT=1GB
-          MVCPU_LIMIT=500
+          # Same tier as the working test container. Scaleway's step below this is 128 MB.
+          MEMORY_LIMIT=0.25GB
+          MVCPU_LIMIT=140
           echo "📦 Deploying image: $IMAGE_URI"
 
           NAMESPACE_ID=$(scw container namespace list name=${{ env.NAMESPACE_NAME }} -o json | jq -r '.[0].id // empty')

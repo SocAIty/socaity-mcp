@@ -40,6 +40,15 @@ RESOURCE_SPECS: dict[str, dict] = {
         "meta": {"kind": "guide", "when": "during_plan"},
         "priority": 0.8,
     },
+    "error_resolution_protocol": {
+        "title": "Error resolution protocol",
+        "description": (
+            "What to do when a service, model, or action fails or the result is wrong."
+        ),
+        "tags": {"guide", "protocol", "execution"},
+        "meta": {"kind": "protocol", "when": "on_execution_error"},
+        "priority": 0.7,
+    },
 }
 
 

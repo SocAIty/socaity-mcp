@@ -7,16 +7,18 @@ hosted and local HTTP. HTTP requires ``Authorization: Bearer``; stdio uses
 from __future__ import annotations
 
 import argparse
+import inspect
 from pathlib import Path
-from typing import Literal
+from typing import Callable, Literal
 
 import uvicorn
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.auth.providers.supabase import SupabaseProvider
-
-from socaity.integrations.fastmcp import to_fastmcp
+from socaity.integrations.binder import bind_method
 from socaity.integrations.policy import iter_tool_methods
+from socaity_cli.errors import BackendApiError, BackendTransportError
 from socaity_mcp.auth import (
     ChainedTokenVerifier,
     SocaityApiKeyVerifier,
@@ -43,6 +45,50 @@ def _auth() -> AuthProvider:
     return provider
 
 
+def _tool_signature(signature: inspect.Signature) -> inspect.Signature:
+    """Drop ``*args`` and ``**kwargs``. FastMCP rejects them and the process exits before bind."""
+    parameters = [
+        parameter
+        for parameter in signature.parameters.values()
+        if parameter.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+    ]
+    return signature.replace(parameters=parameters)
+
+
+def _register_tools(mcp: FastMCP) -> None:
+    """Register SDK methods here.
+
+    The installed ``socaity`` package registers the same methods with a ``**kwargs``
+    signature. FastMCP 4 raises on that and the container never opens port 8080.
+    """
+    for method in iter_tool_methods():
+        _, invoke_async, metadata = bind_method(method, required_session)
+
+        def make_wrapper(bound_async: Callable) -> Callable:
+            async def wrapper(**arguments):
+                try:
+                    return await bound_async(**arguments)
+                except (ValueError, RuntimeError, BackendApiError, BackendTransportError) as error:
+                    raise ToolError(str(error)) from error
+
+            signature = _tool_signature(bound_async.__signature__)
+            wrapper.__name__ = bound_async.__name__
+            wrapper.__doc__ = bound_async.__doc__
+            wrapper.__module__ = bound_async.__module__
+            wrapper.__signature__ = signature
+            wrapper.__annotations__ = {
+                name: annotation
+                for name, annotation in bound_async.__annotations__.items()
+                if name in signature.parameters or name == "return"
+            }
+            return wrapper
+
+        mcp.tool(
+            make_wrapper(invoke_async),
+            annotations={"destructiveHint": metadata["destructive"]},
+        )
+
+
 def create_server(*, require_auth: bool = True) -> FastMCP:
     """Assemble the MCP server. ``require_auth`` is True for HTTP, False for stdio/memory."""
     mcp = FastMCP(
@@ -51,7 +97,7 @@ def create_server(*, require_auth: bool = True) -> FastMCP:
         auth=_auth() if require_auth else None,
         list_page_size=settings.list_page_size,
     )
-    to_fastmcp(mcp, iter_tool_methods(), session=required_session)
+    _register_tools(mcp)
     register_guides(mcp)
     return mcp
 
