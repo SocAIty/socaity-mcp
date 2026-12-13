@@ -58,6 +58,10 @@ Add to `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 
 Omit `headers` if you prefer OAuth sign-in when Cursor prompts for authentication.
 
+### ChatGPT
+
+In **Settings → Apps & Connectors → Advanced settings**, enable developer mode, then create a connector with URL `https://mcp.socaity.ai/mcp` and authentication **OAuth**. ChatGPT registers itself and sends you to the Socaity login. Custom API key headers are not supported there, so OAuth is the only option.
+
 ## Example prompts
 
 Once connected, give your agent an outcome:
