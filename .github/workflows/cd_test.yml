@@ -14,27 +14,11 @@ env:
   SCW_DEFAULT_REGION: "fr-par"
   REGISTRY_NAME: "socaity-test"
   IMAGE_NAME: "test-socaity-mcp"
+  IMAGE_URI: "rg.fr-par.scw.cloud/socaity-test/test-socaity-mcp:sha-${{ github.sha }}"
   NAMESPACE_NAME: "test-socaity-mcp"
 jobs:
-  build-and-push:
-    name: "🐳 Build & Push"
-    uses: SocAIty/APIPodInferenceBE/.github/workflows/_reusable-docker-build.yml@main
-    with:
-      environment: test
-      images: |
-        [
-          {
-            "name": "test-socaity-mcp",
-            "context": ".",
-            "dockerfile": "Dockerfile"
-          }
-        ]
-      namespace: "socaity-test"
-      scw_region: "fr-par"
-    secrets: inherit
   deploy:
     name: "🚀 Deploy to Scaleway"
-    needs: build-and-push
     runs-on: ubuntu-latest
     environment: test
     env:
@@ -47,6 +31,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Built here, not via the private APIPodInferenceBE reusable workflow:
+      # GitHub refuses private reusable workflows in public repositories.
+      - name: Log in to Scaleway Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: rg.fr-par.scw.cloud
+          username: nologin
+          password: ${{ secrets.SCW_SECRET_KEY }}
+
+      - name: Build & push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          provenance: false
+          tags: ${{ env.IMAGE_URI }}
 
       - name: Install Scaleway CLI
         run: |
@@ -64,12 +66,6 @@ jobs:
             exit 1
           fi
 
-          IMAGE_URI=$(echo '${{ needs.build-and-push.outputs.image_map }}' | jq -r '."${{ env.IMAGE_NAME }}"')
-
-          if [ -z "$IMAGE_URI" ] || [ "$IMAGE_URI" == "null" ]; then
-            echo "❌ Error: Could not find image URI for ${{ env.IMAGE_NAME }} in image_map"
-            exit 1
-          fi
           echo "📦 Deploying image: $IMAGE_URI"
 
           NAMESPACE_ID=$(scw container namespace list name=${{ env.NAMESPACE_NAME }} -o json | jq -r '.[0].id // empty')
